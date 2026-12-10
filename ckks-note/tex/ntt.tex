@@ -1,3 +1,4 @@
+\clearpage
 \section{The Number Theoretic Transform}\label{sec:ntt}
 RNS makes every coefficient a machine word; the NTT makes polynomial multiplication cheap. It is the second half of the ``double-CRT'' representation that every CKKS ciphertext lives in, and it is the most frequent non-trivial kernel. See~\cite{ntt-guide,longa-naehrig} for a detailed treatment.
 
@@ -23,6 +24,7 @@ For our running example ($N=8$, $2N=16$), the smallest primitive 16-th roots are
 $\psi_0=\toypsia$ (mod $\toyqa$), $\psi_1=\toypsib$ (mod $\toyqb$), $\psi_2=\toypsic$ (mod $\toyqc$), $\psi_3=\toypsid$ (mod $\toyqd$), and $\toypsipa$, $\toypsipb$ for the special primes $\toypa$, $\toypb$.
 Note that every prime has its \emph{own} $\psi_i$: the NTT of limb $i$ evaluates at different points than the NTT of limb $j$.}
 
+\clearpage
 \subsection{The negacyclic NTT}
 \begin{definition}[NTT and INTT]
 Let $q\equiv1\pmod{2N}$ be prime and $\psi$ a primitive $2N$-th root of unity mod $q$. For $a=\sum_j a_jX^j\in\Rq{q}$,

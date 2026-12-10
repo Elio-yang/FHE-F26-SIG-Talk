@@ -108,6 +108,7 @@ message itself & $N/2$ fp64 numbers & 256\,KiB \\ \bottomrule
 \label{fig:sizes}
 \end{figure}
 
+\clearpage
 \subsection{The domain map: where the NTT domain begins and ends}\label{sec:domain-map}
 A polynomial in CKKS is always in one of four representations:
 \begin{center}\small\setlength{\tabcolsep}{3pt}
@@ -213,6 +214,8 @@ $\Decode$ & RNS-NTT & slots & $\ell'$ INTTs (fused with CRT constants), CRT to b
 \end{tabular}
 \end{table}
 
+
+\clearpage
 \subsection{Encoding: slots are values at complex roots}\label{sec:encode}
 CKKS packs $N/2$ complex numbers into one polynomial by the same trick as the NTT, but over $\mathbb{C}$: a message is the list of values of a polynomial at the roots of $X^N+1$, so multiplying polynomials multiplies the values slot by slot.
 

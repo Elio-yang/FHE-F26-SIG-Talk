@@ -1,5 +1,5 @@
 \section{Notation, Conventions and Parameters}\label{sec:notation}
-These notes describe the RNS variant of CKKS~\cite{ckks,ckks-rns} from its lattice foundations down to GPU kernels. Every step is given a formal definition, computed on one small running example, and characterized by its dominant kernel and its bound (compute or memory). Performance numbers are taken from Cheddar~\cite{cheddar}, Theodosian~\cite{theodosian}, 100x~\cite{100x} and Cerium~\cite{cerium}; implementation details are checked against the open-source Cheddar library~\cite{cheddar-repo}. The noise analysis is reduced to one-line intuitions.
+These notes describe the RNS variant of CKKS~\cite{ckks,ckks-rns} from its lattice foundations down to GPU kernels. Performance numbers are taken from Cheddar~\cite{cheddar}, Theodosian~\cite{theodosian}, 100x~\cite{100x} and Cerium~\cite{cerium}; implementation details are checked against the open-source Cheddar library~\cite{cheddar-repo}. The noise analysis is reduced to one-line intuitions.
 
 \subsection{Notation}
 \begin{table}[htbp]
@@ -54,6 +54,7 @@ one ciphertext & $2\times4$ limbs & $2\times48$ limbs $\approx 24$\,MiB (top lev
 \end{table}
 Cheddar's \texttt{bootparam\_40} preset is close to this configuration but not identical: its chain has 47 primes (43 main $\approx2^{30}$, 4 terminal $\approx2^{25}$), fresh ciphertexts are encrypted at level 16, which has 23 limbs, and the 47-limb top level is reached only inside bootstrapping. Cost figures in these notes use the 48-limb configuration of Cheddar's benchmarks.
 
+\clearpage
 \subsection{The running example}\label{sec:running}
 We encrypt the two messages
 \[

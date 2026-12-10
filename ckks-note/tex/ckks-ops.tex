@@ -1,3 +1,4 @@
+\clearpage
 \section{CKKS II: Homomorphic Operations}\label{sec:ckks-ops}
 The server holds $\ct_1=\Enc(\Encode(z_1))$ and $\ct_2=\Enc(\Encode(z_2))$ at level 3, plus $\pk$, $\rlk$ and the rotation keys; it never sees $s$. All operations below take and return ciphertexts in the RNS-NTT domain. Table~\ref{tab:ops} at the end of the section summarizes them.
 
@@ -21,6 +22,7 @@ $z_1+z_2\approx\toyadddecre$ (exact: $(6,8,10,12)$). The noises added: the resul
 \archbox{addition}{%
 Read 2 ciphertexts, write 1: $3\times2(\ell+1)N\times4$\,B, i.e., $72$\,MiB at 48 limbs, for $2(\ell+1)N$ modular additions. With $\approx0.1$ op/B this is as memory-bound as a kernel can be. Cheddar's 48\,\textmu s on an RTX 4090 (Table~\ref{tab:latency}) corresponds to $\approx1.5$\,TB/s, above the DRAM bandwidth (1.0\,TB/s) because part of the traffic hits the 72\,MB L2. The only way to make it faster is to fuse it into the producer or consumer kernel.}
 
+\clearpage
 \subsection{Ciphertext multiplication: the tensor product}\label{sec:cmult}
 \begin{definition}[$\CMult$]
 For $\ct=(c_0,c_1)$ and $\ct'=(c'_0,c'_1)$ at the same level,
@@ -40,6 +42,7 @@ Indeed $(c_0+c_1s)(c'_0+c'_1s)=d_0+d_1s+d_2s^2$: the product decrypts correctly,
 Decrypting the 3-component result with $(1,s,s^2)$ and decoding with scale $\Delta^2=2^{20}$ gives
 $\toytensordecre$ (exact: $(5,12,21,32)$, imaginary parts $\le\toytensordecim$). The error is now visibly larger than after the addition: the noise terms $p_1e_2+p_2e_1$ are multiplied by the messages.}
 
+\clearpage
 \subsection{Key switching: the core of CKKS}\label{sec:keyswitch}
 Both relinearization and rotation leave a polynomial $d$ that decrypts under the ``wrong'' key $s'$ ($s'=s^2$ for $d_2$ after a multiplication, $s'=s(X^{5^r})$ after an automorphism). \emph{Key switching} turns $d$ into a pair $(k_0,k_1)$ with
 \[
@@ -105,6 +108,7 @@ $\ntt{\mathit{acc}}_0\leftarrow\sum_j\ntt{\tilde d}_j\odot\ntt{b}_j$, \ \ $\ntt{
 \label{fig:ks}
 \end{figure}
 
+\clearpage
 \toybox{the ModUp of $d_2$ (relinearization at level 3)}{%
 $d_2=c_1c'_1$ has 4 limbs. After the INTT, the two digits are converted to the four primes they are missing (coefficient form):
 \begin{center}\footnotesize
@@ -129,6 +133,7 @@ The two kernels specific to key switching are BConv (Section~\ref{sec:crt}) and 
     \item \textbf{What Cheddar fuses.} ModUp runs the $\beta$ digit chains in parallel streams, fuses the INTT with the BConv step-1 constants (\texttt{INTTAndMultConst}), copies the digit's own NTT limbs instead of recomputing them, and NTTs only the new limbs. ModDown fuses the final ``subtract and multiply by $P^{-1}$'' into its last NTT (\texttt{kFuseModDownEpilogue}). Relinearization adds $P\cdot(d_0,d_1)$ into the accumulator (a small \texttt{CAccum} kernel) \emph{before} ModDown, since $(\mathit{acc}+Pd)/P=\mathit{acc}/P+d$; this lets $\HMult$ run one fused \texttt{ModDownAndRescale} that divides by $P$ and by the rescaling factor in a single INTT--BConv--NTT pass instead of two.
 \end{itemize}}
 
+\clearpage
 \subsection{Relinearization}\label{sec:relin}
 \begin{definition}[$\Relin$]
 $\Relin\big((d_0,d_1,d_2);\rlk\big)=(d_0+k_0,\ d_1+k_1)$ with $(k_0,k_1)=\KeySwitch(d_2,\rlk)$.

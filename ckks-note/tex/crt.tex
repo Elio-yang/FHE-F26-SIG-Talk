@@ -89,6 +89,7 @@ in which every operation is a word operation modulo $q_i$ (the bracket is evalua
 \archbox{CRT reconstruction is client-only}{%
 Reconstructing one coefficient costs $O(\ell^2)$ word operations plus big-integer work, for each of $N$ coefficients. CKKS does it exactly once, in $\Decode$ on the client (Cheddar computes it on the host with a big-integer library, after an INTT on the GPU that already folds in the constants $\Qhat{i}^{-1}N^{-1}$). The server never reconstructs a big integer: when it needs residues modulo other primes, it uses basis conversion (Section~\ref{sec:bconv}), which evaluates~\eqref{eq:crt} modulo each new prime and skips the reduction modulo $Q$.}
 
+\clearpage
 \subsection{The CRT for rings and for polynomials}\label{sec:crt-poly}
 \begin{theorem}[CRT, algebraic form]
 Let $R$ be a commutative ring and $I_1,\dots,I_h$ ideals that are pairwise comaximal ($I_i+I_j=R$ for $i\ne j$). Then the map $x\mapsto(x\bmod I_1,\dots,x\bmod I_h)$ induces a ring isomorphism

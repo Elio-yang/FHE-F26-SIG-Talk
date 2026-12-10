@@ -1,3 +1,4 @@
+\clearpage
 \section{CKKS III: Bootstrapping}\label{sec:boot}
 After the last rescale a ciphertext lives modulo $q_0$ alone: no prime is left for rescaling, so a deeper computation needs a way to refill the levels. The server cannot decrypt and re-encrypt (it does not have $s$). Bootstrapping~\cite{ckks-boot} instead evaluates the decryption \emph{homomorphically} and returns an encryption of (approximately) the same message at a high level. It is the most expensive CKKS operation by far, and the one that dominates encrypted ML inference: BERT-Base needs 997 bootstraps and a Llama3-8B prefill 5{,}890~\cite{cerium}.
 
