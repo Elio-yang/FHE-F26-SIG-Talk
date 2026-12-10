@@ -1,0 +1,290 @@
+\section{CKKS II: Homomorphic Operations}\label{sec:ckks-ops}
+The server holds $\ct_1=\Enc(\Encode(z_1))$ and $\ct_2=\Enc(\Encode(z_2))$ at level 3, plus $\pk$, $\rlk$ and the rotation keys; it never sees $s$. All operations below take and return ciphertexts in the RNS-NTT domain. Table~\ref{tab:ops} at the end of the section summarizes them.
+
+\subsection{Addition and plaintext operations}\label{sec:add}
+\begin{definition}[$\CAdd$, $\PAdd$, $\PMult$]
+For $\ct=(c_0,c_1)$, $\ct'=(c'_0,c'_1)$ at the same level and scale, and a plaintext $p'$ at that level:
+\[
+\CAdd(\ct,\ct')=(c_0+c'_0,\ c_1+c'_1),\qquad
+\PAdd(\ct,p')=(c_0+p',\ c_1),\qquad
+\PMult(\ct,p')=(p'c_0,\ p'c_1).
+\]
+\end{definition}
+Decryption is linear in the ciphertext, so $\Dec(\CAdd(\ct,\ct'))=(p+e)+(p'+e')$ and $\Dec(\PMult(\ct,p'))=p'p+p'e$. Slot-wise this gives $z+z'$ and $z\odot z'$. Additions add the noises; $\PMult$ multiplies the scale ($\Delta\cdot\Delta'$), so it is followed by a rescale (Section~\ref{sec:rescale}). Multiplying by a constant $c$ is a $\PMult$ by the constant polynomial $\round{c\Delta'}$, which in the NTT domain is the same value at every NTT point of a limb: one word per limb (Cheddar's \texttt{Constant} type).
+
+\domain NTT in, NTT out, nothing in between: these are the element-wise kernels of Section~\ref{sec:ntt-kernels}.
+
+\toybox{$\ct_1+\ct_2$}{%
+Adding the 64 words of $\ct_1$ and $\ct_2$ pairwise (mod each $q_i$) and decrypting gives
+$z_1+z_2\approx\toyadddecre$ (exact: $(6,8,10,12)$). The noises added: the result is about as precise as the inputs.}
+
+\archbox{addition}{%
+Read 2 ciphertexts, write 1: $3\times2(\ell+1)N\times4$\,B, i.e., $72$\,MiB at 48 limbs, for $2(\ell+1)N$ modular additions. With $\approx0.1$ op/B this is as memory-bound as a kernel can be. Cheddar's 48\,\textmu s on an RTX 4090 (Table~\ref{tab:latency}) corresponds to $\approx1.5$\,TB/s, above the DRAM bandwidth (1.0\,TB/s) because part of the traffic hits the 72\,MB L2. The only way to make it faster is to fuse it into the producer or consumer kernel.}
+
+\subsection{Ciphertext multiplication: the tensor product}\label{sec:cmult}
+\begin{definition}[$\CMult$]
+For $\ct=(c_0,c_1)$ and $\ct'=(c'_0,c'_1)$ at the same level,
+\[
+\CMult(\ct,\ct')=(d_0,d_1,d_2)=\big(c_0c'_0,\ \ c_0c'_1+c_1c'_0,\ \ c_1c'_1\big).
+\]
+\end{definition}
+Indeed $(c_0+c_1s)(c'_0+c'_1s)=d_0+d_1s+d_2s^2$: the product decrypts correctly, but under the key vector $(1,s,s^2)$, and with scale $\Delta^2$. Two problems follow. The ciphertext has grown to three polynomials (and would keep growing), which relinearization fixes; and the scale has squared, which rescaling fixes. In practice a ciphertext ``multiplication'' is therefore usually followed by both (they are evaluation choices, not algebraic requirements, and libraries sometimes delay them):
+\[
+\HMult(\ct,\ct')=\Rescale\big(\Relin(\CMult(\ct,\ct');\rlk)\big).
+\]
+
+\domain The tensor product is 4 element-wise multiplications and one addition in the NTT domain. Fusing them into one kernel reads 4 words and writes 3 per position, instead of 10 and 5 for five separate kernels:
+\inputminted{cuda}{code/kernels/tensor.cuh}
+
+\toybox{$\CMult(\ct_1,\ct_2)$}{%
+Decrypting the 3-component result with $(1,s,s^2)$ and decoding with scale $\Delta^2=2^{20}$ gives
+$\toytensordecre$ (exact: $(5,12,21,32)$, imaginary parts $\le\toytensordecim$). The error is now visibly larger than after the addition: the noise terms $p_1e_2+p_2e_1$ are multiplied by the messages.}
+
+\subsection{Key switching: the core of CKKS}\label{sec:keyswitch}
+Both relinearization and rotation leave a polynomial $d$ that decrypts under the ``wrong'' key $s'$ ($s'=s^2$ for $d_2$ after a multiplication, $s'=s(X^{5^r})$ after an automorphism). \emph{Key switching} turns $d$ into a pair $(k_0,k_1)$ with
+\[
+k_0+k_1s\approx d\cdot s' \pmod{Q_\ell}.
+\]
+The naive approach, ``multiply $d$ by an encryption of $s'$'', fails because $d$ is a uniformly random element of $\Rq{Q_\ell}$, as large as $Q_\ell$, so it would multiply the key's noise by $Q_\ell$. Two tricks keep the noise small, and both shape the cost:
+\begin{itemize}
+    \item \textbf{Digit decomposition (gadget).} Split $d$ into $\dnum$ small pieces $d_j=d\bmod D_j$, the residues of $d$ modulo groups (digits) of $\alpha$ primes. In RNS this is free: digit $j$ \emph{is} the subset of limbs of $d$ belonging to $\mathcal{D}_j$. Each piece is smaller than $D_j\ll Q_\ell$.
+    \item \textbf{Special modulus $P$.} Carry out the products modulo $PQ_\ell$ with a key that encrypts $P\cdot s'$, then divide by $P$. The key noise, multiplied by $d_j<D_j\le P$, shrinks by $1/P$.
+\end{itemize}
+This is \emph{hybrid key switching}~\cite{hanki}, used by all GPU libraries.
+
+\begin{algorithm}[h]
+\caption{Hybrid key switching $\KeySwitch(d,\evk_{s'\to s})$ at level $\ell$}\label{alg:ks}
+\KwIn{$\ntt{d}\in\Rq{Q_\ell}$ in RNS-NTT form ($\ell+1$ limbs); key $\{(\ntt{b}_j,\ntt{a}_j)\}_j$ over $PQ_L$ in RNS-NTT form}
+\KwOut{$(\ntt{k}_0,\ntt{k}_1)\in\Rq{Q_\ell}^2$ with $k_0+k_1s\approx d\,s'$}
+$d\leftarrow\INTT(\ntt{d})$ \tcp*{all $\ell+1$ limbs to coefficients}
+\For(\tcp*[f]{\textbf{ModUp}, one chain per digit}){$j=0,\dots,\beta-1$}{
+  $\tilde d_j\leftarrow\BConv_{\mathcal{D}_j\to(\{q_0..q_\ell\}\setminus\mathcal{D}_j)\cup\{p_0..p_{K-1}\}}\big(d\bmod D_j\big)$\;
+  $\ntt{\tilde d}_j\leftarrow$ ($\ntt{d}$ on the limbs of $\mathcal{D}_j$) $\cup$ $\NTT$(new limbs) \tcp*{only new limbs are transformed}
+}
+$\ntt{\mathit{acc}}_0\leftarrow\sum_j\ntt{\tilde d}_j\odot\ntt{b}_j$, \ \ $\ntt{\mathit{acc}}_1\leftarrow\sum_j\ntt{\tilde d}_j\odot\ntt{a}_j$ \tcp*{\textbf{KeyMult}, over all $\ell+1+K$ limbs}
+\For(\tcp*[f]{\textbf{ModDown}: divide by $P$}){$t\in\{0,1\}$}{
+  $r\leftarrow\BConv_{\{p\}\to\{q_0..q_\ell\}}\big(\INTT(\ntt{\mathit{acc}}_t \text{ on the } K \text{ special limbs})\big)$\;
+  $\ntt{k}_t\leftarrow\big(\ntt{\mathit{acc}}_t-\NTT(r)\big)\cdot P^{-1}$ \tcp*{on the $\ell+1$ chain limbs}
+}
+\Return{$(\ntt{k}_0,\ntt{k}_1)$}
+\end{algorithm}
+
+\textbf{Why it works (one paragraph).} ModUp returns $\tilde d_j=(d\bmod D_j)+u_jD_j$ for a small $u_j$ (the BConv slack). The key component satisfies $b_j+a_js=e_j+P g_j s'$ mod $PQ_\ell$, and $g_j\equiv0$ modulo every prime outside $\mathcal{D}_j$ while $P g_j \equiv 0 \bmod P$, so $\tilde d_j\cdot Pg_j$ only depends on $\tilde d_j\bmod D_j=d\bmod D_j$: the slack $u_jD_j$ disappears from the message term (it only enters the noise term below). Summing over $j$, $\sum_j(d\bmod D_j)\,g_j\equiv d$, hence $\mathit{acc}_0+\mathit{acc}_1s\equiv P\,d\,s'+\sum_j\tilde d_je_j \pmod{PQ_\ell}$. ModDown divides by $P$: the result is $d\,s'+\frac1P\sum_j\tilde d_je_j+(\text{rounding})$, and the noise term is small because $\tilde d_j<\alpha D_j\lesssim\alpha P$.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\footnotesize,>=Stealth,
+   k/.style={draw, rounded corners=2pt, align=center, minimum height=1.05cm, text width=1.65cm, inner sep=2pt},
+   ntt/.style={k, fill=orange!25}, bc/.style={k, fill=red!20}, el/.style={k, fill=blue!15},
+   lab/.style={align=center, text width=2.0cm, font=\footnotesize},
+   rowl/.style={anchor=east, font=\footnotesize\bfseries}]
+  \node (d) at (0.35,0) {$\ntt{d}$};
+  \node[ntt] (i1) at (1.85,0)  {INTT};
+  \node[bc]  (b1) at (4.0,0)   {ModUp\\BConv};
+  \node[ntt] (n1) at (6.15,0)  {NTT\\(new limbs)};
+  \node[el]  (km) at (8.3,0)   {KeyMult\\$\sum_j\tilde d_j\odot\evk_j$};
+  \node[ntt] (i2) at (10.45,0) {INTT\\($P$ limbs)};
+  \node[bc]  (b2) at (12.6,0)  {ModDown\\BConv};
+  \node[ntt] (n2) at (14.75,0) {NTT, then\\$(\cdot)\,P^{-1}$};
+  \node (o) at (16.85,0) {$(\ntt{k}_0,\ntt{k}_1)$};
+  \foreach \a/\b in {d/i1,i1/b1,b1/n1,n1/km,km/i2,i2/b2,b2/n2,n2/o} \draw[->,thick] (\a) -- (\b);
+  \node[draw, dashed, fill=gray!8, align=center] (key) at (8.3,1.95) {key $\evk$: $2\beta(\ell'{+}K)$ limbs, read once from memory};
+  \draw[->, dashed, thick] (key) -- (km);
+  \draw[decorate,decoration={brace,amplitude=4pt}] (1.0,0.7) -- (7.1,0.7) node[midway,above=4pt] {ModUp};
+  \draw[decorate,decoration={brace,amplitude=4pt}] (9.5,0.7) -- (15.7,0.7) node[midway,above=4pt] {ModDown (both polynomials)};
+  % size rows
+  \node[rowl] at (0.9,-1.2) {general};
+  \foreach \x/\t in {1.85/{$\ell'$ limbs}, 4.0/{$\beta\times(|\mathcal{D}_j|\to\ell'{+}K{-}|\mathcal{D}_j|)$}, 6.15/{$\beta(\ell'{+}K){-}\ell'$ limbs}, 8.3/{$2\beta(\ell'{+}K)$ MACs}, 10.45/{$2K$ limbs}, 12.6/{$2\times(K\to\ell')$}, 14.75/{$2\ell'$ limbs}} \node[lab] at (\x,-1.2) {\t};
+  \node[rowl] at (0.9,-2.0) {toy};
+  \foreach \x/\t in {1.85/4, 4.0/{$2\times(2\to4)$}, 6.15/8, 8.3/{over 6 limbs}, 10.45/4, 12.6/{$2\times(2\to4)$}, 14.75/8} \node[lab] at (\x,-2.0) {\t};
+  \node[rowl] at (0.9,-2.5) {48 limbs};
+  \foreach \x/\t in {1.85/48, 4.0/{$4\times(12\to48)$}, 6.15/192, 8.3/{over 60 limbs}, 10.45/24, 12.6/{$2\times(12\to48)$}, 14.75/96} \node[lab] at (\x,-2.5) {\t};
+  \draw[gray!50] (0.0,-0.72) -- (16.0,-0.72);
+\end{tikzpicture}
+\caption{Hybrid key switching as a kernel pipeline, with the representation changes of Algorithm~\ref{alg:ks}: \textcolor{orange!80!black}{(I)NTT}, \textcolor{red!70!black}{BConv} (coefficient domain), \textcolor{blue!70!black}{element-wise} (NTT domain). $\ell'=\ell+1$. Below each kernel: its size in general, for the toy example ($\ell'=4$, $\alpha=K=2$, $\beta=2$; key $=24$ limbs) and for the 48-limb configuration benchmarked by Cheddar ($\ell'=48$, $\alpha=K=12$, $\beta=4$; key $=480$ limbs $=120$\,MiB).}
+\label{fig:ks}
+\end{figure}
+
+\toybox{the ModUp of $d_2$ (relinearization at level 3)}{%
+$d_2=c_1c'_1$ has 4 limbs. After the INTT, the two digits are converted to the four primes they are missing (coefficient form):
+\begin{center}\footnotesize
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+ & $X^0$ & $X^1$ & $X^2$ & $X^3$ & $X^4$ & $X^5$ & $X^6$ & $X^7$ \\ \midrule
+\inputtab{gen/tab-modup.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+The slack row shows the BConv overflow $u$ in $\tilde d_j=(d_2\bmod D_j)+u\,D_j$: it is 0 or 1, and Algorithm~\ref{alg:ks} cancels it in the message term (it only enters the noise). After KeyMult and ModDown, the result satisfies $k_0+k_1s-d_2s^2=\toykserr$: an error of at most $\toyksmaxerr$ on a scale of $\Delta^2\approx10^6$, i.e., invisible after decoding.}
+
+The two kernels specific to key switching are BConv (Section~\ref{sec:crt}) and the KeyMult inner product:
+\inputminted{cuda}{code/kernels/keymult.cuh}
+
+\archbox{key switching}{%
+\begin{itemize}
+    \item \textbf{It dominates.} Key switching sits inside every ciphertext multiplication and every rotation, and bootstrapping is mostly rotations and multiplications. HMult takes 533\,\textmu s and HRot 476\,\textmu s against 48\,\textmu s for HAdd on an RTX 4090~\cite{cheddar}; nearly all the difference is key switching.
+    \item \textbf{Transforms.} With the 48-limb configuration ($\alpha=K=12$, $\beta=4$) one top-level key switch performs $48+192+24+96=360$ limb-(I)NTTs and 6 BConvs, against a handful of element-wise passes for everything else (Figure~\ref{fig:ks}).
+    \item \textbf{The key is the biggest operand.} $2\beta(\ell'+K)$ limbs: 120\,MiB at 48 limbs, more than the 72\,MB L2 of an RTX 4090, read once per key switch with no reuse. At 1.0\,TB/s that alone is $\approx125$\,\textmu s of the 533\,\textmu s HMult. KeyMult does one MAC per 4 bytes of key: the lowest arithmetic intensity among the key-switching kernels~\cite{100x}.
+    \item \textbf{The $\dnum$ trade-off.} More digits (larger $\dnum$, smaller $\alpha$) mean less special modulus $P$ (more levels for the same security), but more ModUp NTTs and a larger key. The 100x paper chose $\dnum$ to minimize \emph{memory traffic} rather than operations~\cite{100x}.
+    \item \textbf{What Cheddar fuses.} ModUp runs the $\beta$ digit chains in parallel streams, fuses the INTT with the BConv step-1 constants (\texttt{INTTAndMultConst}), copies the digit's own NTT limbs instead of recomputing them, and NTTs only the new limbs. ModDown fuses the final ``subtract and multiply by $P^{-1}$'' into its last NTT (\texttt{kFuseModDownEpilogue}). Relinearization adds $P\cdot(d_0,d_1)$ into the accumulator (a small \texttt{CAccum} kernel) \emph{before} ModDown, since $(\mathit{acc}+Pd)/P=\mathit{acc}/P+d$; this lets $\HMult$ run one fused \texttt{ModDownAndRescale} that divides by $P$ and by the rescaling factor in a single INTT--BConv--NTT pass instead of two.
+\end{itemize}}
+
+\subsection{Relinearization}\label{sec:relin}
+\begin{definition}[$\Relin$]
+$\Relin\big((d_0,d_1,d_2);\rlk\big)=(d_0+k_0,\ d_1+k_1)$ with $(k_0,k_1)=\KeySwitch(d_2,\rlk)$.
+\end{definition}
+Then $(d_0+k_0)+(d_1+k_1)s\approx d_0+d_1s+d_2s^2$, a normal two-component ciphertext again, still with scale $\Delta^2$.
+
+\toybox{relinearizing $\CMult(\ct_1,\ct_2)$}{%
+The two-component result decodes (scale $2^{20}$) to $\toyrelindecre$, the same as the three-component ciphertext to two decimals: key switching added an error of at most $\toyksmaxerr$ units at scale $10^6$.}
+
+\subsection{Rescaling}\label{sec:rescale}
+After a multiplication the scale is $\Delta^2$; without intervention it would become $\Delta^3,\Delta^4,\dots$ and overflow $Q$ after a few multiplications. Rescaling divides the whole ciphertext by the last prime $q_\ell\approx\Delta$ and drops that limb (Figure~\ref{fig:scalebars}).
+
+\begin{definition}[$\Rescale$]
+For $\ct\in\Rq{Q_\ell}^2$ with scale $\Delta_\ell$,
+\[
+\Rescale_{\ell\to\ell-1}(\ct)=\round{q_\ell^{-1}\cdot\ct}\in\Rq{Q_{\ell-1}}^2 \quad\text{with scale }\Delta_\ell/q_\ell .
+\]
+In RNS, with $r=\cent{c}{q_\ell}$ the centered last limb in coefficient form, each remaining limb is
+\begin{equation}\label{eq:rescale}
+c'_i=(c_i-r)\cdot q_\ell^{-1}\bmod q_i,\qquad i=0,\dots,\ell-1,
+\end{equation}
+\end{definition}
+since $c-r$ is divisible by $q_\ell$ and $(c-r)/q_\ell=\round{c/q_\ell}$. Rescaling is a ModDown by one prime: a BConv from $\{q_\ell\}$ to the other primes, which for a single source prime is just ``reduce $r$ mod $q_i$''.
+
+\domain $c_i$ stays in the NTT domain; only the last limb is INTT'd, centered, reduced modulo every other prime (``broadcast''), and NTT'd under each $q_i$ so that the subtraction in~\eqref{eq:rescale} is element-wise. Per polynomial: 1 INTT and $\ell$ NTTs.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.33cm,y=0.95cm,font=\footnotesize]
+  \def\barw{10.8}
+  \node[anchor=east,align=right] at (-0.2,2.65) {\textbf{fresh}, level 3\\$Q_3\approx2^{46}$};
+  \fill[gray!12] (0,2.30) rectangle (7.2,3.00); \fill[orange!52] (7.2,2.30) rectangle (9.95,3.00); \fill[gray!62] (9.95,2.30) rectangle (\barw,3.00);
+  \draw (0,2.30) rectangle (\barw,3.00);
+  \node at (3.6,2.65) {headroom}; \node[align=center] at (8.6,2.65) {$\Delta z$, $\Delta=2^{10}$}; \node at (10.38,2.65) {$e$};
+  \node[anchor=east,align=right] at (-0.2,1.40) {\textbf{multiply}\\same $Q_3$};
+  \fill[gray!12] (0,1.05) rectangle (4.3,1.75); \fill[orange!52] (4.3,1.05) rectangle (8.55,1.75); \fill[gray!62] (8.55,1.05) rectangle (\barw,1.75);
+  \draw (0,1.05) rectangle (\barw,1.75);
+  \node at (2.1,1.40) {less headroom}; \node[align=center] at (6.4,1.40) {$\Delta^2 z_1z_2$, $\Delta^2=2^{20}$}; \node[align=center] at (9.68,1.40) {grown $e$};
+  \node[anchor=east,align=right] at (-0.2,0.15) {\textbf{rescale} by $q_3$\\$Q_2\approx2^{36}$};
+  \fill[gray!12] (0,-0.20) rectangle (6.0,0.50); \fill[orange!52] (6.0,-0.20) rectangle (9.70,0.50); \fill[gray!62] (9.70,-0.20) rectangle (\barw,0.50);
+  \draw (0,-0.20) rectangle (\barw,0.50);
+  \node at (3.0,0.15) {headroom in $Q_2$}; \node[align=center] at (7.85,0.15) {$\Delta' z_1z_2$, $\Delta'=\Delta^2/q_3$}; \node at (10.25,0.15) {$e'$};
+  \node[anchor=north west,font=\scriptsize] at (0,-0.28) {\textbf{MSB}}; \node[anchor=north east,font=\scriptsize] at (\barw,-0.28) {\textbf{LSB}};
+\end{tikzpicture}
+
+\caption{CKKS is fixed point with noise in the LSBs. A multiplication squares the scale; rescaling divides by $q_\ell\approx\Delta$, rounds the noisy LSBs away and drops one prime (one level).}
+\label{fig:scalebars}
+\end{figure}
+
+\toybox{rescaling the product: level 3 $\to$ 2}{%
+The last limb (mod $q_3=\toyqd$) of the relinearized product, INTT'd and centered:
+\begin{center}\footnotesize
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+ & $X^0$ & $X^1$ & $X^2$ & $X^3$ & $X^4$ & $X^5$ & $X^6$ & $X^7$ \\ \midrule
+\inputtab{gen/tab-rescale.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+These are reduced modulo $q_0,q_1,q_2$, NTT'd, subtracted from the other limbs and multiplied by $q_3^{-1}$ (Eq.~\ref{eq:rescale}). The script checks that the result equals $\round{c/q_3}$ computed with big integers. The new scale is $\Delta^2/q_3=2^{20}/\toyqd=\toymulscale$ (not exactly $\Delta$: libraries track the scale as a floating-point number), and the ciphertext decodes to
+\[
+z_1\odot z_2\approx\toymuldecre\quad(\text{exact } (5,12,21,32)),
+\]
+now with 3 limbs instead of 4.}
+
+\inputminted{cuda}{code/kernels/rescale.cuh}
+
+\archbox{rescaling}{%
+One INTT (of a single limb) and $\ell$ NTTs per polynomial, plus element-wise work: 68\,\textmu s on an RTX 4090, close to an addition (48\,\textmu s) because the NTTs are batched over all limbs~\cite{cheddar}. It reads the last limb from \emph{every} other limb's point of view, so with limbs distributed across GPUs it needs a broadcast of the last limb~\cite{cerium}. After $\CMult$ it is usually merged into the ModDown of relinearization (Cheddar's \texttt{RelinearizeRescale}).}
+
+\subsection{Rotation: the only way to move data between slots}\label{sec:rotation}
+Slot-wise operations never mix slots: slot $i$ only ever meets slot $i$. Sums over slots (dot products, LayerNorm statistics, softmax denominators), matrix products and convolutions all need to move data between slots, and the only way to do that is a \emph{rotation}.
+
+\textbf{Automorphisms.} For an odd $g$, the map $\kappa_g: a(X)\mapsto a(X^g)$ is a ring automorphism of $\mathcal{R}$. Evaluated at a slot root, $(\kappa_ga)(\rho_j)=a(\rho_j^{\,g})$. With $g=5^r$ and slots $\rho_j=\zeta^{5^j}$, $\rho_j^{\,5^r}=\rho_{j+r}$, so
+\[
+\Decode(\kappa_{5^r}(p))=(z_r,z_{r+1},\dots,z_{N/2-1},z_0,\dots,z_{r-1}):
+\]
+a cyclic left rotation by $r$ slots. This is why slots are ordered by powers of 5 (Figure~\ref{fig:unitcircle}(c)). ($g=-1$, i.e., $X\mapsto X^{2N-1}$, gives complex conjugation.)
+
+\textbf{Cost of the automorphism itself.} In the coefficient domain, $X^j\mapsto X^{gj\bmod 2N}$ with a sign flip when $gj\bmod2N\ge N$: a signed permutation. In the NTT domain it is a \emph{plain} permutation: $(\kappa_ga)(\psi^{2k+1})=a(\psi^{g(2k+1)})$, so NTT point $k$ takes the value of point $k'$ with $2k'+1\equiv g(2k+1)\pmod{2N}$. Either way it is pure data movement, so \purple{a rotation does not force a domain change}.
+\inputminted{cuda}{code/kernels/automorphism.cuh}
+(With bit-reversed NTT storage the index map is composed with the bit reversal; still a gather.)
+
+\textbf{The key problem.} Applying $\kappa_g$ to both components gives $\kappa_g(c_0)+\kappa_g(c_1)\kappa_g(s)=\kappa_g(p+e)$: a valid encryption of the rotated message, but under the key $\kappa_g(s)$. A key switch with $\gk_r=\evk_{\kappa_g(s)\to s}$ brings it back.
+
+\begin{definition}[$\Rot_r$]
+With $g=5^r\bmod 2N$ and $(k_0,k_1)=\KeySwitch(\kappa_g(c_1),\gk_r)$:
+\ \ $\Rot_r(c_0,c_1)=(\kappa_g(c_0)+k_0,\ k_1)$.
+\end{definition}
+
+Libraries may also switch the key first and permute afterwards: Cheddar's \texttt{HRot} computes $\Aut(\KeySwitch(\ct))$ with the key $\evk_{s\to\kappa_g^{-1}(s)}$, so that the permuted result decrypts under $s$. This order permutes only the $2\ell'$ output limbs and lets the permutation be fused with a following accumulation (\texttt{HRotAdd}). \emph{Hoisting}~\cite{halevi-shoup}, i.e., sharing one ModUp among several rotations of the same ciphertext, works with either order.
+
+\toybox{the inner product $\langle z_1,z_2\rangle$ by rotate-and-add}{%
+Start from $\ct_\times$ (level 2) encrypting $\approx(5,12,21,32)$. In the NTT domain $\kappa_5$ is the gather $\mathrm{out}[k]=\mathrm{in}[\pi(k)]$ with $\pi=\toyautoperm$, and $\kappa_{25}=\kappa_9$ uses $\pi=\toyautopermtwo$ (natural order).
+\begin{center}
+\begin{tikzpicture}[x=1.05cm,y=0.52cm,font=\footnotesize,
+   cell/.style={draw, rounded corners=1pt, minimum width=0.95cm, minimum height=0.42cm, inner sep=1pt}]
+  \node[anchor=east] at (-0.6,0) {$\ct_\times$};
+  \foreach \j/\v in {0/5.00,1/12.02,2/20.99,3/31.90} \node[cell, fill=blue!10] at (\j,0) {\v};
+  \node[anchor=east] at (-0.6,-1) {$\Rot_2(\ct_\times)$};
+  \foreach \j/\v in {0/21.00,1/31.91,2/5.00,3/12.02} \node[cell, fill=gray!10] at (\j,-1) {\v};
+  \node[anchor=east] at (-0.6,-2.2) {$t_1=\ct_\times+\Rot_2$};
+  \foreach \j/\v in {0/26.00,1/43.92,2/25.99,3/43.93} \node[cell, fill=ForestGreen!15] at (\j,-2.2) {\v};
+  \node[anchor=east] at (-0.6,-3.2) {$\Rot_1(t_1)$};
+  \foreach \j/\v in {0/43.93,1/25.99,2/43.92,3/26.01} \node[cell, fill=gray!10] at (\j,-3.2) {\v};
+  \node[anchor=east] at (-0.6,-4.4) {$t_2=t_1+\Rot_1(t_1)$};
+  \foreach \j/\v in {0/69.93,1/69.91,2/69.91,3/69.93} \node[cell, fill=ForestGreen!25] at (\j,-4.4) {\v};
+  \draw (-0.5,-1.6) -- (3.5,-1.6); \draw (-0.5,-3.8) -- (3.5,-3.8);
+  \node[anchor=west, align=left] at (4.0,-2.2) {$\log_2 4=2$ rotations instead of 3;\\every slot now holds $\langle z_1,z_2\rangle=70$\\(decrypted values shown).};
+\end{tikzpicture}
+\end{center}
+Each rotation is one permutation plus one key switch (with $\gk_2$, then $\gk_1$), and keeps the level and the scale.}
+
+\archbox{rotation}{%
+The permutation is the cheapest kernel there is (no arithmetic), but it comes with a full key switch: 476\,\textmu s per rotation on an RTX 4090, ten additions' worth~\cite{cheddar}. Rotations are everywhere: a Llama3-8B block needs about 21{,}000~\cite{cerium}. Each rotation amount applied directly needs its own 120\,MiB key; other amounts can be composed from a smaller key set (e.g., powers of two) at the cost of extra rotations, so workloads trade key memory for time, which is why ML workloads carry 10--50\,GB of keys. Matrix--vector products use the diagonal method (one rotation per diagonal), and baby-step giant-step (BSGS) cuts $n$ rotations to about $2\sqrt n$~\cite{halevi-shoup}.}
+
+\subsection{Plaintext multiplication, levels and scale management}\label{sec:levels}
+\toybox{the mean, $\tfrac14\langle z_1,z_2\rangle$: level 2 $\to$ 1}{%
+Encode the constant vector $(0.25,0.25,0.25,0.25)$ with $\Delta=2^{10}$: it is the constant polynomial $\toyptquarter$, i.e., the value 256 at every NTT point of every limb. $\PMult$ multiplies element-wise (decodes to $\toymeanpredecre$ at scale $\toymulscale\cdot2^{10}$), and rescaling by $q_2=\toyqc$ brings the scale to $\toymeanscale$ and the result to level 1:
+\[
+\tfrac14\langle z_1,z_2\rangle\approx\toymeandecre\quad(\text{exact } 17.5).
+\]
+One more multiplication followed by a rescale is possible (by $q_1$); after that only $q_0$ is left, and going deeper requires bootstrapping.}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.92cm,y=0.62cm,font=\footnotesize]
+  \foreach \lvl/\x/\lab in {3/0/{fresh $\ct_1,\ct_2$},2/4.6/{after $\HMult$},1/9.2/{after $\PMult$},0/13.8/{after $\PMult$}} {
+    \foreach \i in {0,...,\lvl} \fill[blue!20] (\x+\i*0.9,0) rectangle (\x+\i*0.9+0.8,1);
+    \foreach \i in {0,...,\lvl} \node at (\x+\i*0.9+0.4,0.5) {$q_{\i}$};
+    \node at (\x+1.6,-0.6) {level \lvl: \lab};
+  }
+  \node[align=center,text=red!70!black] at (18.0,0.5) {$\rightarrow\Boot$};
+\end{tikzpicture}
+\caption{Levels are a budget: each rescale drops the last limb. Cerium starts at 51 limbs; bootstrapping uses 33 of them and leaves 18 for the application~\cite{cerium}.}
+\label{fig:levels}
+\end{figure}
+
+Two ciphertexts must use the same parameters and the same modulus (level) to be added or multiplied. \emph{Addition} also needs aligned scales, because slots are only comparable at the same scale; \emph{multiplication} does not: inputs at scales $\Delta_1$ and $\Delta_2$ give a product at scale $\Delta_1\Delta_2$. \textbf{Level alignment} needs no arithmetic on the remaining limbs: ``dropping to a lower level'' without rescaling just discards limbs and keeps the scale, which preserves the message as long as it still fits in the smaller modulus. \textbf{Scale alignment} uses a multiplication by a constant $\approx1$ followed by a rescale, or chooses the encoding scale of a plaintext so that the following rescale lands exactly on the target scale (Cheddar's \texttt{LevelDown} and \texttt{EvalPoly} track the target scale explicitly).
+
+\subsection{Summary: what each operation costs}
+\begin{table}[htbp]
+\centering\small
+\caption{CKKS operations at level $\ell$ ($\ell'=\ell+1$ limbs). ``elem.'' = element-wise passes over a ciphertext. Latency: Cheddar on an RTX 4090, $N=2^{16}$, 48 limbs~\cite{cheddar}.}
+\label{tab:ops}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{1.6cm}@{}}
+\toprule
+\textbf{operation} & \textbf{definition} & \textbf{kernels} & \textbf{bound} & \textbf{latency} \\ \midrule
+$\CAdd$ / $\PAdd$ & $(c_0+c'_0,\ c_1+c'_1)$ / $(c_0+p',\ c_1)$ & 1 elem. & DRAM/L2 BW & 48\,\textmu s \\
+$\PMult$, const & $(p'c_0,\ p'c_1)$ & 1 elem. (+ rescale) & DRAM/L2 BW & $\approx$ HAdd \\
+$\CMult$ (tensor) & $(c_0c'_0,\ c_0c'_1{+}c_1c'_0,\ c_1c'_1)$ & 1 fused elem. & DRAM/L2 BW & --- \\
+$\KeySwitch$ & Algorithm~\ref{alg:ks} & $\beta(\ell'{+}K)+2K+2\ell'$ (I)NTTs, $\beta{+}2$ BConvs, KeyMult & key read (DRAM), NTT (L2) & --- \\
+$\Relin$ & $(d_0,d_1)+\KeySwitch(d_2,\rlk)$ & key switch & as above & --- \\
+$\Rescale$ & Eq.~\eqref{eq:rescale} & $2$ INTT (1 limb), $2\ell$ NTT, elem. & L2 BW & 68\,\textmu s \\
+$\HMult$ & tensor + relin + rescale & all of the above, fused & key read, L2 BW & 533\,\textmu s \\
+$\HRot$ & permute + key switch & automorphism + key switch & key read, L2 BW & 476\,\textmu s \\
+$\Boot$ & Section~\ref{sec:boot} & hundreds of the above & L2 / DRAM BW & 31.6\,ms \\ \bottomrule
+\end{tabular}
+\end{table}

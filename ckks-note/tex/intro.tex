@@ -1,0 +1,116 @@
+\section{Notation, Conventions and Parameters}\label{sec:notation}
+These notes describe the RNS variant of CKKS~\cite{ckks,ckks-rns} from its lattice foundations down to GPU kernels. Every step is given a formal definition, computed on one small running example, and characterized by its dominant kernel and its bound (compute or memory). Performance numbers are taken from Cheddar~\cite{cheddar}, Theodosian~\cite{theodosian}, 100x~\cite{100x} and Cerium~\cite{cerium}; implementation details are checked against the open-source Cheddar library~\cite{cheddar-repo}. The noise analysis is reduced to one-line intuitions.
+
+\subsection{Notation}
+\begin{table}[htbp]
+\centering\small
+\caption{Notation.}\label{tab:notation}
+\footnotesize\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}ll@{\quad}ll@{}}
+\toprule
+$\mathcal{R}=\mathbb{Z}[X]/(X^N+1)$ & polynomial ring, $N=2^m$ & $\Delta$ & scale (fixed-point factor) \\
+$\Rq{q}=\mathbb{Z}_q[X]/(X^N+1)$ & ring mod $q$ & $\zeta=e^{i\pi/N}$ & complex primitive $2N$-th root \\
+$Q_\ell=q_0q_1\cdots q_\ell$ & modulus at level $\ell$ & $\psi_i\in\mathbb{Z}_{q_i}$ & primitive $2N$-th root mod $q_i$ (NTT) \\
+$P=p_0\cdots p_{K-1}$ & special modulus & $\sigma$, $\sigma^{-1}$ & canonical embedding / its inverse \\
+$\alpha$; $\dnum$, $\beta$ & primes per digit; \#digits at top level, at level $\ell$ & $x\bmod q$, $\cent{x}{q}$ & residue in $[0,q)$, centered in $(-\frac q2,\frac q2]$ \\
+$s$; $\pk=(b,a)$ & secret key; public key & $\ct=(c_0,c_1)$ & ciphertext, $\Dec(\ct)=c_0+c_1s$ \\
+$\rlk$, $\gk_r$ & relinearization / rotation keys & $\ntt{a}$ & $a$ in the NTT domain \\
+$\odot$ & element-wise (slot-wise) product & $\Rot_r$ & rotate slots left by $r$ \\
+$\chi_s$, $\chi_e$ & secret / error distribution & $\sigma_e$ & width of the Gaussian $\chi_e$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Conventions}
+\begin{itemize}
+    \item \textbf{Ciphertexts.} $\ct=(c_0,c_1)$ with $c_0+c_1s\approx p$; Cheddar calls the components \texttt{bx} and \texttt{ax}, and the third component of a product \texttt{rx}.
+    \item \textbf{Words and limbs.} Each residue is stored in a 32-bit word (primes $<2^{31}$, as in Cheddar). The residues of one polynomial modulo one prime form a \emph{limb} of $N$ words; a polynomial at level $\ell$ has $\ell'=\ell+1$ limbs, stored limb-major (word $(i,j)$ at offset $iN+j$).
+    \item \textbf{NTT order.} In the math and in the tables, $\ntt{a}_k=a(\psi^{2k+1})$ in natural order; we call $k$ an \emph{NTT point} (not a slot: slots are the complex evaluation points of Section~\ref{sec:encode}). GPU kernels keep NTT-domain data in bit-reversed order (Section~\ref{sec:ntt}); element-wise kernels do not care.
+    \item \textbf{Cost.} ``op/B'' is integer operations per byte of global-memory traffic (arithmetic intensity). A kernel is limited by memory when its intensity is below the ridge point, peak throughput divided by bandwidth. On an RTX 5090, $14.95$\,TOPS (core IMAD) over the $1.8$\,TB/s of DRAM gives $\approx8.3$ op/B, and over the $6$\,TB/s of L2 $\approx2.5$ op/B~\cite{theodosian}. Our intensities count all global-memory accesses, which pass through L2 but may not reach DRAM, so the L2 ridge is the relevant one.
+    \item \textbf{Code.} CUDA snippets are complete kernels, compiled and tested on the running example (Appendix~\ref{app:kernels}). \texttt{LAUNCH(k, grid, block, args...)} stands for \texttt{k<<<grid, block>>>(args...)}.
+\end{itemize}
+
+\subsection{Parameters}
+Table~\ref{tab:params} lists the toy parameters of the running example next to the configuration used in Cheddar's benchmarks~\cite{cheddar} ($N=2^{16}$, 48 limbs, $K=\alpha=12$). The ratio between the two columns is what makes FHE a systems problem: a ciphertext grows from $2\times4\times8$ words to $2\times48\times65{,}536$ words.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Running-example parameters versus a real configuration (Cheddar, 32-bit words~\cite{cheddar,cheddar-repo}; Cerium's are similar~\cite{cerium}).}
+\label{tab:params}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \textbf{toy (these notes)} & \textbf{real (Cheddar)} \\
+\midrule
+ring degree $N$ & $8$ & $2^{16}=65{,}536$ \\
+slots $N/2$ & $4$ & $32{,}768$ \\
+scale $\Delta$ & $2^{10}$ & $2^{40}$ \\
+chain primes & $4$ primes, $q_0\approx2^{16}$, $q_{1..3}\approx2^{10}$ & 48 primes $<2^{31}$ (main $\approx2^{30}$, terminal $\approx2^{25}$) \\
+special primes $P$ & $2$ primes $\approx 2^{13}$ & $K=\alpha=12$ primes $\approx2^{31}$ \\
+digits $\dnum$ & $2$ & $\lceil 48/12\rceil=4$ \\
+secret / noise & ternary / $\{-1,0,1\}$ & ternary, Hamming weight $2^{15}$ (32 when sparse) / Gaussian $\sigma_e=3.2$ \\
+one limb & $8$ words & $65{,}536\times4$\,B $=256$\,KiB \\
+one ciphertext & $2\times4$ limbs & $2\times48$ limbs $\approx 24$\,MiB (top level) \\
+\bottomrule
+\end{tabular}
+\end{table}
+Cheddar's \texttt{bootparam\_40} preset is close to this configuration but not identical: its chain has 47 primes (43 main $\approx2^{30}$, 4 terminal $\approx2^{25}$), fresh ciphertexts are encrypted at level 16, which has 23 limbs, and the 47-limb top level is reached only inside bootstrapping. Cost figures in these notes use the 48-limb configuration of Cheddar's benchmarks.
+
+\subsection{The running example}\label{sec:running}
+We encrypt the two messages
+\[
+z_1 = (1,\,2,\,3,\,4), \qquad z_2 = (5,\,6,\,7,\,8),
+\]
+and compute, under encryption,
+\[
+z_1+z_2=(6,8,10,12),\qquad z_1\odot z_2=(5,12,21,32),\qquad
+\langle z_1,z_2\rangle = 70,\qquad \tfrac{1}{4}\langle z_1,z_2\rangle = 17.5,
+\]
+after which the ciphertext is out of levels and is bootstrapped. This touches every CKKS operation: encoding, encryption, the RNS and NTT representations, addition, ciphertext multiplication, relinearization (key switching with ModUp and ModDown), rescaling, rotation, plaintext multiplication, and the four stages of bootstrapping.
+
+The (insecure) toy parameters are: ring degree $N=\toyN$, so $N/2=\toyn$ complex slots; scale $\Delta=2^{10}=\toyDelta$; a modulus chain of four NTT-friendly primes ($q_i\equiv1 \pmod{2N}$, i.e., $\equiv1 \pmod{16}$)
+\[
+Q_3 = q_0q_1q_2q_3 = \toyqa\cdot\toyqb\cdot\toyqc\cdot\toyqd = \toyQL\ (\approx 2^{\toylogQL});
+\]
+two special primes $P=p_0p_1=\toypa\cdot\toypb$ for key switching, with the chain split into $\dnum=2$ digits of $\alpha=2$ primes; a ternary secret $s=\toys$; and noise coefficients in $\{-1,0,1\}$. All numbers of the example are produced by \texttt{code/toy\_ckks.py}, which also checks every RNS/NTT result against plain big-integer arithmetic. Appendix~\ref{app:toy} collects them in one table.
+
+\section{Why FHE, and Why It Is Expensive}\label{sec:why}
+Data is encrypted \emph{at rest} (e.g., AES on disk) and \emph{in transit} (TLS), but to compute on it a server must decrypt it, so it sits in plaintext in CPU and GPU memory, readable by the operator, its administrators and any attacker on the machine. Homomorphic encryption removes that step: the client sends $\Enc(x)$, the server evaluates $\Eval(f,\Enc(x))=\Enc(f(x))$ without ever holding the secret key, and only the client can decrypt the result. Partially homomorphic schemes are old (multiplying RSA ciphertexts multiplies the messages: with $n=33$, $e=3$, $\Enc(2)\cdot\Enc(3)=8\cdot27=216\equiv18=\Enc(6)$), but RSA cannot add. A \emph{fully} homomorphic scheme supports both addition and multiplication an unbounded number of times, hence any circuit; Gentry gave the first construction in 2009~\cite{gentry09}. CKKS~\cite{ckks} computes on real and complex numbers in fixed point, which makes it the scheme of choice for machine learning.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Which scheme? The message data type decides.}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{scheme} & \textbf{message data type} & \textbf{arithmetic} \\
+\midrule
+BGV~\cite{bgv}, BFV~\cite{bfv} & finite integers $\mathbb{Z}_t$ & exact, mod $t$ \\
+FHEW~\cite{fhew}, TFHE~\cite{tfhe} & bits $\{0,1\}$ & Boolean (XOR, AND) \\
+CKKS~\cite{ckks} & real / complex numbers & approximate (fixed point) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+FHE is expensive for three reasons, each of which reappears later as a kernel:
+\begin{enumerate}[(1)]
+    \item \textbf{Data grows by about $100\times$.} Fully packed, $32{,}768$ fp64 numbers (256\,KiB) become a 24\,MiB ciphertext at 48 limbs ($96\times$) or 25.5\,MiB at 51 limbs ($102\times$); for fp32 data the ratios double (Section~\ref{sec:layout}). Keys are larger still: one key-switching key is 120--128\,MiB, and an ML model needs 10--50\,GB of them~\cite{cerium}.
+    \item \textbf{Each operation is a chain of kernels.} Adding two ciphertexts is one element-wise pass, but a multiplication or a rotation runs NTTs, basis conversions and a key switch: on an RTX 4090, 48\,\textmu s for an addition against 533\,\textmu s for a multiplication and 476\,\textmu s for a rotation~\cite{cheddar} (Table~\ref{tab:latency}).
+    \item \textbf{Noise forces bootstrapping.} In the standard schedule, a multiplication followed by rescaling consumes one \emph{level} of the modulus chain; refilling the levels (bootstrapping) costs 31.6\,ms on an RTX 4090~\cite{cheddar} and 14.5\,ms on a B200~\cite{cerium}. A Llama3-8B prefill runs 5{,}890 of them~\cite{cerium}.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Per-operation latency on an RTX 4090, $N=2^{16}$, as reported by Cheddar~\cite{cheddar}. ``limbs'' is the number of RNS primes at the top level and $\alpha$ the digit size (equal to the number of special primes $K$ in these libraries); Cheddar uses 32-bit words, hence twice the limbs for the same modulus.}
+\label{tab:latency}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{library} & \textbf{limbs} & $\boldsymbol{\alpha}$ & \textbf{HMult} & \textbf{HRot} & \textbf{HAdd} & \textbf{Rescale} \\
+\midrule
+Liberate.FHE & 24 & 6 & 5989\,\textmu s & 4554\,\textmu s & 96\,\textmu s & 150\,\textmu s \\
+HEonGPU & 24 & 6 & 2427\,\textmu s & 2279\,\textmu s & 79\,\textmu s & 255\,\textmu s \\
+Phantom & 24 & 6 & 958\,\textmu s & 850\,\textmu s & 83\,\textmu s & 114\,\textmu s \\
+\textbf{Cheddar} & 48 & 12 & \textbf{533\,\textmu s} & \textbf{476\,\textmu s} & \textbf{48\,\textmu s} & \textbf{68\,\textmu s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\archbox{the one-sentence summary}{%
+CKKS turns arithmetic on a vector of $32{,}768$ numbers into arithmetic on a $2\times\ell'\times N$ tensor of 32-bit words, and in the configurations evaluated so far, the optimized kernels that touch that tensor are limited by the memory hierarchy, not by arithmetic: on an RTX 5090, element-wise operations do about 0.3 core integer operations per byte and NTT and basis conversion about 1.3--1.4, below even the $\approx2.5$ op/B L2 ridge~\cite{theodosian}. The exact bottleneck still depends on the kernel and its implementation. Moving bytes, not multiplying, sets the time (Section~\ref{sec:gpu}).}

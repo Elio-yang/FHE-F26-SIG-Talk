@@ -1,0 +1,149 @@
+\section{CKKS on GPUs: the Architect's Summary}\label{sec:gpu}
+The previous sections looked at one operation at a time. This section steps back and asks what a GPU spends its time on, why, and what the fastest libraries do about it.
+
+\subsection{Why GPUs, and how CKKS maps onto them}
+A polynomial at level $\ell$ is $(\ell+1)\times N\approx3.1$ million independent words, so CKKS has massive data parallelism. The arithmetic is 32-bit (or 64-bit) integer multiply-add, which GPUs execute on their IMAD units, and the data volume needs TB/s of memory bandwidth. No FHE-specific hardware is needed. The standard mapping is one thread per word and one thread block per tile of a limb, with \texttt{blockIdx.y} selecting the limb (Section~\ref{sec:ntt-kernels}).
+
+Two properties make this harder than it looks:
+\begin{itemize}
+    \item \textbf{Short kernels with little reuse.} FHE primitives become short kernels (5--10\,\textmu s), so launch overhead and memory traffic dominate. One limb (256\,KiB) does not fit in a thread block's shared memory ($\approx100$\,KB), so NTTs and BConvs go through L2.
+    \item \textbf{Huge operands.} A ciphertext is 24--25\,MiB and barely fits in L2; a key-switching key (120--128\,MiB) does not fit at all, and it is read once per key switch.
+\end{itemize}
+
+\subsection{The roofline: limited by the memory hierarchy}
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{loglogaxis}[
+    width=0.72\linewidth, height=7.2cm,
+    xmin=0.125, xmax=32, ymin=0.25, ymax=32,
+    log basis x=2, log basis y=2,
+    xtick={0.125,0.25,0.5,1,2,4,8,16,32},
+    xticklabels={$\frac18$,$\frac14$,$\frac12$,1,2,4,8,16,32},
+    ytick={0.25,0.5,1,2,4,8,16,32},
+    yticklabels={$\frac14$,$\frac12$,1,2,4,8,16,32},
+    xlabel={arithmetic intensity (core IMAD per byte of global-memory traffic)},
+    ylabel={achieved TOPS (core IMAD)},
+    tick label style={font=\footnotesize}, label style={font=\footnotesize},
+    grid=major, grid style={gray!20},
+    clip=true]
+  % roofs: compute 14.95 TOPS; L2 6 TB/s; DRAM 1.8 TB/s
+  \addplot[very thick, black, domain=0.125:32, samples=200] {min(14.95, 6*x)};
+  \addplot[thick, black, dashed, domain=0.125:32, samples=200] {min(14.95, 1.8*x)};
+  % kernel classes: (GOP / GB, GOP / ms)
+  \addplot[only marks, mark=*, mark size=2.6pt, blue!70!black] coordinates {(1.3125,3.962)};
+  \addplot[only marks, mark=diamond*, mark size=3.2pt, ForestGreen!70!black] coordinates {(1.4286,3.2)};
+  \addplot[only marks, mark=square*, mark size=2.4pt, red!70!black] coordinates {(0.2903,0.818)};
+  \addplot[only marks, mark=star, mark size=4pt, very thick, violet] coordinates {(0.717,1.727)};
+  \node[font=\footnotesize, blue!70!black, anchor=east] at (axis cs:1.22,3.96) {NTT};
+  \node[font=\footnotesize, ForestGreen!60!black, anchor=east] at (axis cs:1.34,2.95) {BConv};
+  \node[font=\footnotesize, red!70!black, anchor=north] at (axis cs:0.29,0.75) {element-wise + aut.};
+  \node[font=\footnotesize, violet, anchor=west] at (axis cs:0.8,1.72) {whole bootstrap};
+  \node[font=\footnotesize, anchor=south, rotate=31] at (axis cs:0.3,1.95) {L2 6\,TB/s};
+  \node[font=\footnotesize, anchor=north, rotate=31] at (axis cs:4.5,7.4) {DRAM 1.8\,TB/s};
+  \node[font=\footnotesize, anchor=south] at (axis cs:12,15.5) {14.95 TOPS};
+\end{loglogaxis}
+\end{tikzpicture}
+\caption{Roofline of a Cheddar bootstrap on an RTX 5090, drawn from the data of Theodosian's Fig.~3~\cite{theodosian}: core IMAD peak 14.95\,TOPS, L2 bandwidth 6\,TB/s, DRAM bandwidth 1.8\,TB/s. Intensities count all global-memory accesses (which pass through L2 but may not reach DRAM), so the relevant roof is the L2 one (solid); the points lie above the DRAM roof (dashed) because L2 serves part of the traffic. Every kernel class sits left of the L2 ridge ($\approx2.5$ op/B).}
+\label{fig:roofline}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{One Cheddar bootstrap on an RTX 5090, by kernel class (Theodosian, Fig.~3~\cite{theodosian}). The total includes kernel-launch overhead.}
+\label{tab:theodosian}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{kernel class} & \textbf{time (ms)} & \textbf{memory (GB)} & \textbf{IMAD (G)} & \textbf{op/B} \\ \midrule
+NTT / INTT & 5.3 & 16 & 21 & 1.3 \\
+BConv & 2.5 & 5.6 & 8 & 1.4 \\
+element-wise + automorphism (``the rest'') & 11 & 31 & 9 & 0.3 \\
+memory copies & 0.2 & 0.6 & --- & --- \\
+launch overhead and gaps & $\approx3$ & --- & --- & --- \\ \midrule
+whole bootstrap & 22 & 53 & 38 & 0.7 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+The same holds inside a single HMult: on a V100 (14.1\,TOPS, 898\,GB/s, ridge $\approx16$ op/B), the 100x paper's roofline places the key inner product lowest (about 0.4 op/B), then the element-wise add/sub/scale and tensor kernels, with NTT and BConv highest but still below the ridge~\cite{100x}. The conclusion of both studies is the same: \emph{cut bytes, not operations}.
+
+\subsection{Follow the bytes}
+\begin{table}[htbp]
+\centering\small
+\caption{Data touched by one key switch with Cerium's parameters (51 limbs, 13 special primes, $\dnum=4$)~\cite{cerium}, computed from the formulas of Table~\ref{tab:sizes}. The L2 of an RTX 4090 is 72\,MB.}
+\label{tab:ksbytes}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{object} & \textbf{size} \\ \midrule
+input $d_2$ (51 limbs) & 12.75\,MiB \\
+ModUp output (4 digits $\times$ 64 limbs) & 64\,MiB \\
+evaluation key ($4\times2\times64$ limbs) & 128\,MiB \\
+KeyMult output ($2\times64$ limbs) & 32\,MiB \\
+result ($2\times51$ limbs) & 25.5\,MiB \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{The key read alone.} Cheddar's key (48 + 12 limbs, $\dnum=4$) is 120\,MiB: $\approx125$\,\textmu s of a 533\,\textmu s HMult at the RTX 4090's 1.0\,TB/s, and $\approx16$\,\textmu s at a B200's 8\,TB/s.
+    \item \textbf{A whole bootstrap.} 53\,GB of global-memory accesses: even at an RTX 5090's 6\,TB/s L2 peak that is an 8.8\,ms floor, against 22.1\,ms achieved by Cheddar and 15.2\,ms by Theodosian with the parameters of the Cheddar paper~\cite{theodosian}. (The Cheddar v1.1 release reports 12.2\,ms on the same GPU with its own preset~\cite{cheddar-repo}; parameters differ between the two reports.)
+    \item \textbf{Energy agrees.} At 7\,nm a 32-bit add costs 0.03\,pJ and a multiply 1.48\,pJ, but reading 32 bits from a 1\,MB SRAM costs 7\,pJ and from HBM2 125\,pJ~\cite{tpuv4i}: data movement dominates energy as well as time.
+\end{itemize}
+
+\subsection{What the fast libraries do}
+\begin{itemize}
+    \item \textbf{Kernel fusion.} Merge element-wise passes into their neighbours: the tensor product into one kernel, ModDown's epilogue into its NTT, the relinearization add into ModDown, the rescale into ModDown (Section~\ref{sec:keyswitch}). The 100x paper reduced a V100 bootstrap from 428.9 to 377.8\,ms with intra-operation fusion, to 351.1\,ms by batching multiply-and-add, and to 328.3\,ms with hoisting~\cite{100x}. Cerium's compiler generates 472 kernels per bootstrap where Cheddar launches 1{,}490, raising SM-active cycles from 72\% to 94\% (22\% faster)~\cite{cerium}.
+    \item \textbf{Fewer key reads.} Hoisting shares one ModUp among many rotations of the same ciphertext; BSGS linear transforms reuse rotated baby steps; $\dnum$ is chosen to minimize traffic~\cite{100x}. Cheddar v1.1~\cite{cheddar-repo} fuses baby-step KeyMult and automorphisms with the giant-step plaintext multiplication and accumulation in one kernel.
+    \item \textbf{Smaller words.} Cheddar runs in 32-bit words (primes $<2^{31}$, a ``25--30-bit prime system'' with rational rescaling) so that modular arithmetic runs on 32-bit IMADs; it needs twice the limbs of a 64-bit library for the same modulus, and is still the fastest (Table~\ref{tab:latency}).
+    \item \textbf{On-chip NTTs and on-the-fly twiddles.} High-radix, multi-phase NTTs keep several stages in registers and shared memory and generate twiddles instead of loading them ($4.7\times$ over batched radix-2)~\cite{iiswc-ntt}.
+    \item \textbf{Launch overheads.} CUDA graphs save 7--14\%~\cite{cerium}; Cheddar v1.1's graph replay~\cite{cheddar-repo} saves 2.4\,ms of a 19.4\,ms bootstrap on an RTX 5090, and stream parallelism another 1.4\,ms. Theodosian's L2-aware parallel key switching schedules the digit chains so that their working sets fit in L2~\cite{theodosian}.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\small
+\caption{NVIDIA data-center GPU generations, SXM modules (vendor specifications; tensor-core FP16 without sparsity). FHE needs the INT32 and memory rows, not the FP16/FP8 tensor-core rows that grow fastest.}
+\label{tab:gpus}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \textbf{V100} & \textbf{A100} & \textbf{H100} & \textbf{B200} \\ \midrule
+INT32 (TOPS) & 15.7 & 19.5 & 33.5 & --- \\
+FP16 dense (TFLOPS) & 125 & 312 & 990 & 2250 \\
+last-level cache (MB) & 6 & 40 & 50 & 126 \\
+HBM capacity (GB) & 32 & 80 & 80 & 180--192 \\
+HBM bandwidth (GB/s) & 900 & 2039 & 3350 & 8000 \\
+interconnect (GB/s) & 300 & 600 & 900 & 1800 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Multiple GPUs}\label{sec:multigpu}
+Memory capacity and bandwidth both push FHE to many GPUs: Llama3-8B's packed weights (982\,GB) and 10--50\,GB of keys exceed one GPU's 180\,GB~\cite{cerium}. Two ways to split the work:
+\begin{itemize}
+    \item \textbf{Limb parallelism.} One ciphertext, limb $i$ on GPU $i\bmod G$ for $G$ GPUs. Element-wise kernels, NTTs and automorphisms are local, but every BConv needs a whole column: key switching, rescale and ModRaise become collectives. \emph{Input broadcast} (IBKS) all-gathers the input and then switches keys locally; \emph{output aggregation} (OAKS) lets each GPU switch its own digit and reduce-scatters the partial results, which suits matrix products where many rotations are summed before one exchange (both from Cinnamon~\cite{cinnamon}).
+    \item \textbf{Task parallelism.} Whole ciphertexts per GPU; phases exchange whole ciphertexts.
+\end{itemize}
+Cerium calls NCCL with plain \texttt{ncclUint32} collectives (with 28-bit primes the sum of up to 16 residues cannot overflow, and a small kernel reduces mod $q$ afterwards), merges aggregation--broadcast pairs into all-reduces, and overlaps communication with computation~\cite{cerium}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Cerium on 1--8 B200 GPUs~\cite{cerium}.}
+\label{tab:cerium}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{workload} & \textbf{1 GPU} & \textbf{2} & \textbf{4} & \textbf{8} \\ \midrule
+bootstrap (ms) & 14.5 & 9.9 & 8.2 & 7.5 \\
+ResNet-20 (ms) & 456 & 340 & 310 & 298 \\
+BERT-Base (s) & 28.3 & 19.6 & 10.8 & 8.8 \\
+Llama3-8B prefill (s) & 241 & 147 & 71 & 43 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+Big models scale ($5.6\times$ on 8 GPUs for Llama3-8B) because they have many independent ciphertexts; a single bootstrap does not ($1.9\times$) because it is a chain of key switches, each needing a collective that synchronizes all GPUs for several \textmu s.
+
+\subsection{Takeaways for architects}
+\begin{enumerate}[(1)]
+    \item \textbf{Data, not arithmetic.} Ciphertexts are $\approx100\times$ their data, keys 120--128\,MiB each, encoded weights terabytes; in the evaluated configurations the optimized CKKS kernels are limited by the memory hierarchy, though the exact bottleneck depends on kernel, parameters, implementation and GPU~\cite{theodosian,100x}.
+    \item \textbf{Four kernel types.} Element-wise and automorphism take 11 of 22\,ms of a Cheddar bootstrap on an RTX 5090, NTT 5.3, BConv 2.5: bandwidth and on-chip capacity matter more than peak integer throughput.
+    \item \textbf{Know your domain.} Data lives in the RNS-NTT domain; it leaves only around basis conversions (ModUp, ModDown, Rescale, ModRaise), and only for the limbs being converted (Section~\ref{sec:domain-map}). Every INTT/NTT pair is a full pass over memory, so the number of domain switches is a first-order cost.
+    \item \textbf{Key switching is the core.} It sits inside every multiplication and rotation, and bootstrapping is mostly multiplications and rotations: each costs about $10\times$ an addition.
+    \item \textbf{Short kernels, many of them.} Fusion and CUDA graphs matter: Cerium needs $3.1\times$ fewer kernels than Cheddar (22\% faster), and graphs save 7--14\%.
+    \item \textbf{Multi-GPU.} Limbs must meet in BConv: frequent small collectives with \textmu s synchronization. Big models scale, a single bootstrap does not.
+\end{enumerate}
+Open directions: keep limbs and keys closer to compute (FHE accelerators add tens to hundreds of MB of on-chip scratchpad~\cite{bts,ark,sharp}, and processing-in-memory designs move key switching next to DRAM~\cite{anaheim}), generate keys on the fly instead of streaming them~\cite{ark}, and make GPU-to-GPU exchanges cheaper.

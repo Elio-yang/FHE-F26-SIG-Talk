@@ -1,0 +1,106 @@
+% CKKS for Computer Architects -- tutorial notes
+% Template: crypto-notes (single column, crypto.sty), with a wider text block
+% and a smaller font (11pt instead of 14pt extarticle).
+\PassOptionsToPackage{dvipsnames}{xcolor}
+\documentclass[11pt]{article}
+\usepackage{crypto}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable,skins}
+\usepackage{url}
+\usepackage{hyperref}
+% local builds keep aux files in tmp/ (Makefile defines \mintedoutdir); Overleaf does not
+\ifdefined\mintedoutdir\usepackage[outputdir=\mintedoutdir]{minted}\else\usepackage{minted}\fi
+\usepackage{algorithmic}
+\usepackage{natbib}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xspace}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\newtheorem{claim}{Claim}
+\newtheorem{fact}{Fact}
+\newtheorem{theorem}{Theorem}
+\newtheorem{remark}{Remark}
+
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{amsmath, amssymb, amsfonts}
+
+\definecolor{majorelleblue}{HTML}{111184}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=majorelleblue,
+    urlcolor=majorelleblue,
+    citecolor=majorelleblue
+}
+\usetikzlibrary{arrows.meta, patterns, decorations.pathreplacing, calc, fit,
+                positioning, backgrounds, shapes.geometric}
+
+\setminted{fontsize=\footnotesize, frame=lines, framesep=2mm, linenos,
+           numbersep=5pt, breaklines, tabsize=2}
+\captionsetup{font=small, labelfont=bf, skip=4pt}
+% ---- compact layout ---------------------------------------------------------
+\setlength{\parskip}{3pt plus 1pt minus 1pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{4pt}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.1}
+\raggedbottom
+\usepackage[compact]{titlesec}
+\titlespacing*{\section}{0pt}{10pt plus 2pt minus 2pt}{5pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{7pt plus 2pt minus 1pt}{3pt plus 1pt}
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{4pt plus 2pt minus 2pt}%
+  \setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}%
+  \setlength{\abovedisplayshortskip}{2pt plus 1pt}%
+  \setlength{\belowdisplayshortskip}{2pt plus 1pt}}
+
+\input{macro}
+\input{gen/toy-macros}
+\input{gen/lwe-macros}
+\input{gen/crt-macros}
+
+\begin{document}
+
+\makeheader
+
+\makemytitle{CKKS Tutorial}
+\begin{center}
+Yang Yang \\
+Department of Computer Science, University of Virginia\\
+\href{https://elio-yang.github.io/}{https://elio-yang.github.io/} \\
+\href{mailto:yangyang@virginia.edu}{yangyang@virginia.edu}\\
+\textcolor{purple}{\bf $\dagger$ These notes have not been peer reviewed. There may be errors. \\AI tools (Claude Code) have been used during writing.}
+\end{center}
+
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{2}
+{\small\tableofcontents}
+\newpage
+
+\input{tex/intro}
+\input{tex/math}
+\input{tex/lattice}
+\input{tex/crt}
+\input{tex/ntt}
+\input{tex/ckks-setup}
+\input{tex/ckks-ops}
+\input{tex/bootstrap}
+\input{tex/gpu}
+\newpage
+\appendix
+\input{tex/appendix}
+
+\newpage
+\bibliographystyle{alpha}
+\bibliography{ref}
+
+\end{document}

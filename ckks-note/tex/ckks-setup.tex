@@ -1,0 +1,320 @@
+\section{CKKS I: Parameters, Data Layout, Encoding and Encryption}\label{sec:ckks-setup}
+From here on everything is CKKS, and the running example carries through every step. Figure~\ref{fig:ckks-flow} is the big picture: a message is encoded into a plaintext polynomial, encrypted into a pair of polynomials, evaluated on by the server, then decrypted and decoded by the client.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm and 1.5cm,
+    box/.style={rounded corners=3pt, minimum width=3.4cm, minimum height=0.85cm, align=center, font=\small},
+    msg/.style={box, fill=red!25}, plain/.style={box, fill=orange!25}, cipher/.style={box, fill=blue!25},
+    arrow/.style={->, thick}]
+\node[msg] (z) {Message\\ $z\in\mathbb{C}^{N/2}$};
+\node[plain, right=of z] (p) {Plaintext\\ $p\in\mathcal{R}$};
+\node[cipher, right=of p] (c) {Ciphertext\\ $\ct=(c_0,c_1)\in\Rq{Q_L}^2$};
+\node[msg, below=of z] (zp) {Message\\ $z'\approx f(z)$};
+\node[plain, below=of p] (pp) {Plaintext\\ $p'\approx f(p)$};
+\node[cipher, below=of c] (cp) {Ciphertext\\ $\ct'\in\Rq{Q_\ell}^2$};
+\draw[arrow] (z) -- node[above] {$\Encode$} (p);
+\draw[arrow] (p) -- node[above] {$\Enc$} (c);
+\draw[arrow] (c) -- node[right] {$\Eval_f$ (server)} (cp);
+\draw[arrow] (cp) -- node[below] {$\Dec$} (pp);
+\draw[arrow] (pp) -- node[below] {$\Decode$} (zp);
+\end{tikzpicture}
+\caption{CKKS at a high level.}
+\label{fig:ckks-flow}
+\end{figure}
+
+\subsection{Parameters and the modulus chain}\label{sec:params}
+\begin{definition}[CKKS parameters]
+A (leveled, RNS) CKKS parameter set consists of
+\begin{itemize}
+    \item a ring degree $N=2^m$, giving $\mathcal{R}=\mathbb{Z}[X]/(X^N+1)$ and $N/2$ slots;
+    \item a \emph{modulus chain} of primes $q_0,q_1,\dots,q_L$, all $\equiv1 \pmod{2N}$, with $Q_\ell=\prod_{i=0}^{\ell}q_i$; a ciphertext at \emph{level} $\ell$ lives in $\Rq{Q_\ell}^2$;
+    \item a scale $\Delta$, with $q_1,\dots,q_L\approx\Delta$ (each rescale divides by one of them) and $q_0$ larger than $\Delta$ times the largest message;
+    \item special primes $p_0,\dots,p_{K-1}$, $P=\prod_jp_j$, used only inside key switching, and a digit split of the chain into $\dnum$ groups of $\alpha$ primes;
+    \item a secret distribution $\chi_s$ (ternary, possibly with fixed Hamming weight) and an error distribution $\chi_e$ (a discrete Gaussian of small width $\sigma_e$).
+\end{itemize}
+\end{definition}
+
+The level $\ell$ is the number of rescalings (multiplicative depth) a ciphertext can still absorb. Encryption produces a ciphertext at level $L$; each multiplication followed by a rescale drops one level by dropping one prime; at level 0 no prime is left for rescaling, so a deeper computation needs bootstrapping (Section~\ref{sec:boot}).
+
+\toybox{the chain}{%
+$L=3$: $q_0=\toyqa$ (17 bits, $=2^{16}+1$), $q_1=\toyqb$, $q_2=\toyqc$, $q_3=\toyqd$ (all within 15\% of $\Delta=2^{10}$), $Q_3=\toyQL$.
+Special primes $p_0=\toypa$, $p_1=\toypb$, $P=\toyP\approx2^{\toylogP}$.
+Digits: $\{q_0,q_1\}$ (product $\toyDigitA$) and $\{q_2,q_3\}$ (product $\toyDigitB$); $P$ is chosen larger than the biggest digit, which keeps key-switching noise small.
+Rescaling drops $q_3$ first, then $q_2$, then $q_1$: three multiplications, then bootstrapping.}
+
+\textbf{Real chains are uneven.} With 32-bit words, Cheddar cannot use one prime per $\Delta=2^{40}$. Its preset combines $\approx30$-bit ``main'' and $\approx25$-bit ``terminal'' primes so that crossing an application level divides by $\approx2^{40}$: a rescale may drop four terminal primes and add back two main ones, dividing by $\prod(\text{dropped})/\prod(\text{added})$ (a ``rational'' rescale); the levels used inside bootstrapping take larger steps. Conceptually nothing changes: a level is a set of limbs, and rescaling divides by the ratio of what is dropped to what is added.
+
+\subsection{Data layout: a ciphertext is a $2\times(\ell+1)\times N$ tensor}\label{sec:layout}
+By Section~\ref{sec:double-crt}, each of the two polynomials of a ciphertext is an $(\ell+1)\times N$ grid of words, so a ciphertext is a $2\times(\ell+1)\times N$ tensor. Cheddar stores each polynomial limb-major (limb $i$ occupies words $iN,\dots,iN+N-1$), names the two components \texttt{bx} ($=c_0$) and \texttt{ax} ($=c_1$), and adds a third component \texttt{rx} ($=d_2$) after a ciphertext--ciphertext product (Section~\ref{sec:cmult}). During key switching the special-prime limbs are appended to the same buffer as ``aux'' limbs. Figure~\ref{fig:layout} draws the layout.
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\footnotesize,>=Stealth,x=1cm,y=1cm]
+  \def\c{0.46}
+  % one polynomial grid: #1 = x shift, #2 = title, #3 = fill
+  \newcommand{\polygrid}[3]{%
+    \begin{scope}[shift={(#1,0)}]
+      \foreach \i in {0,...,3} \foreach \j in {0,...,9} \draw[gray!60,fill=#3] (\j*\c,-\i*\c) rectangle ++(\c,-\c);
+      \foreach \i in {0,1} \foreach \j in {0,...,9} \draw[gray!60,dashed,fill=gray!8] (\j*\c,-4.25*\c-\i*\c) rectangle ++(\c,-\c);
+      \foreach \i/\l in {0/q_0,1/q_1,2/\vdots,3/q_\ell} \node[anchor=east,font=\scriptsize] at (-0.05,-\i*\c-0.23) {$\l$};
+      \foreach \i/\l in {0/p_0,1/p_{K-1}} \node[anchor=east,font=\scriptsize,gray!60!black] at (-0.05,-4.25*\c-\i*\c-0.23) {$\l$};
+      \node[font=\small\bfseries] at (2.3,0.45) {#2};
+      \node[font=\scriptsize] at (0.23,0.12) {0}; \node[font=\scriptsize] at (9*\c+0.23,0.12) {$N{-}1$};
+    \end{scope}}
+  \polygrid{0}{$c_0$ (\texttt{bx})}{blue!8}
+  \polygrid{5.6}{$c_1$ (\texttt{ax})}{blue!8}
+  \draw[decorate,decoration={brace,amplitude=4pt}] (10.35,0) -- (10.35,-4*\c) node[midway,right=5pt,align=left,font=\scriptsize] {$\ell+1$ limbs\\at level $\ell$};
+  \draw[decorate,decoration={brace,amplitude=4pt}] (10.35,-4.25*\c) -- (10.35,-6.25*\c) node[midway,right=5pt,align=left,font=\scriptsize,gray!50!black] {$K$ special-prime limbs,\\only during key switching};
+  % highlight one limb and one word
+  \draw[very thick,orange!80!black] (0,-1*\c) rectangle ++(10*\c,-\c);
+  \fill[red!55] (3*\c,-1*\c) rectangle ++(\c,-\c);
+  % ---- linear memory of c0 (limb-major)
+  \begin{scope}[shift={(0,-4.3)}]
+    \node[anchor=west,font=\small\bfseries] at (4.3,0.5) {memory of $c_0$ (limb-major)};
+    \foreach \x/\l/\f in {0/q_0/blue!8, 2.1/q_1/orange!25, 4.2/\cdots/blue!8, 6.3/q_\ell/blue!8, 8.4/p_0\cdots p_{K-1}/gray!8}
+      \draw[fill=\f] (\x,0) rectangle ++(2.1,-0.55) node[midway] {$\l$};
+    \foreach \x/\l in {0/0, 2.1/N, 4.2/2N, 6.3/\ell N, 8.4/(\ell{+}1)N} \node[below,font=\scriptsize] at (\x,-0.55) {$\l$};
+    \draw[->,thick,orange!80!black] (2.3,1.6) to[out=-90,in=90] (3.15,0.02);
+    \fill[red!55] (2.1+0.62,0) rectangle ++(0.12,-0.55);
+    \node[anchor=west,align=left,font=\scriptsize] at (10.75,-0.25) {then $c_1$ in its own buffer;\\word $(i,j)$ of a limb grid\\is at offset $iN+j$};
+  \end{scope}
+\end{tikzpicture}
+\caption{Data layout of a ciphertext: a $2\times(\ell+1)\times N$ tensor. Each component is a limb grid (rows: primes; columns: NTT points). Sizes are in Table~\ref{tab:sizes}. Limbs are stored one after another (limb-major), so a row (orange) is contiguous in memory and a column (one NTT point or coefficient across all limbs) is strided by $N$ words. During key switching, Cheddar appends the special-prime (``aux'') limbs to the same buffers.}
+\label{fig:layout}
+\end{figure}
+
+
+\begin{table}[htbp]
+\centering\small
+\caption{How big is everything? $N=2^{16}$, 4-byte words. The 51-limb column is Cerium's configuration~\cite{cerium}, the 48-limb column Cheddar's~\cite{cheddar}.}
+\label{tab:sizes}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{object} & \textbf{formula} & \textbf{size} \\ \midrule
+one word & a residue $<2^{31}$ & 4\,B \\
+one limb & $N$ words & 256\,KiB \\
+one polynomial & $(\ell+1)$ limbs & 12\,MiB (48) / 12.75\,MiB (51) \\
+one ciphertext & $2(\ell+1)$ limbs & 24\,MiB / 25.5\,MiB \\
+ciphertext during key switching & $+K$ limbs per polynomial & 32\,MiB (51 + 13 limbs) \\
+one key-switching key & $2\cdot\dnum\cdot(L+1+K)$ limbs & 120\,MiB ($\dnum=4$, 48+12) / 128\,MiB (51+13) \\
+message itself & $N/2$ fp64 numbers & 256\,KiB \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\linewidth]{fig/sizes.png}
+\caption{Sizes on a log scale: a ciphertext is about $100\times$ its data (fully packed fp64), a key 5$\times$ a ciphertext, and encoded model weights exceed GPU memory~\cite{cerium}.}
+\label{fig:sizes}
+\end{figure}
+
+\subsection{The domain map: where the NTT domain begins and ends}\label{sec:domain-map}
+A polynomial in CKKS is always in one of four representations:
+\begin{center}\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{representation} & \textbf{content} & \textbf{shape} & \textbf{used for} \\ \midrule
+\textcolor{red!70!black}{slots} & message $z\in\mathbb{C}^{N/2}$ & $N/2$ complex & user data (client only) \\
+\textcolor{orange!80!black}{coefficients} & $p\in\mathcal{R}$, integers $<Q$ (big) & $N$ big integers & encode/decode, CRT (client only) \\
+\textcolor{blue!70!black}{RNS-coefficient} & $p_j\bmod q_i$ & $(\ell+1)\times N$ words & BConv: ModUp, ModDown, Rescale, ModRaise \\
+\textcolor{ForestGreen!70!black}{RNS-NTT (evaluation)} & $p(\psi_i^{2k+1})\bmod q_i$ & $(\ell+1)\times N$ words & everything else \\ \bottomrule
+\end{tabular}
+\end{center}
+
+The convention used in these notes, followed by common optimized RNS-CKKS implementations and explicit in Cheddar's code, is:
+
+\rulebox{Convention: data stays in the NTT domain}{%
+\emph{On the server, every polynomial lives in the RNS-NTT domain, before and after every operation.} It leaves the NTT domain only for a \textbf{basis conversion} (which needs the residues of one integer coefficient, Section~\ref{sec:double-crt}), and comes back right after: every BConv is wrapped as $\INTT\to\BConv\to\NTT$, and only the limbs that are converted are transformed. The client converts once on each side: $\Encode$ ends with an NTT, and $\Decode$ starts with an INTT.}
+
+Figure~\ref{fig:domain-map} draws this for the operations of the running example, and Table~\ref{tab:domains} lists them one by one. In particular, the answers to the two questions one usually asks first:
+\begin{itemize}
+    \item \textbf{When a ciphertext is generated, is it kept in the NTT domain?} Yes. The plaintext already comes out of $\Encode$ in NTT form, the public key (or secret key) is stored in NTT form, and the fresh randomness is moved into the NTT domain before use, so encryption is a purely element-wise kernel and the ciphertext is \emph{born} in the NTT domain (Section~\ref{sec:enc}).
+    \item \textbf{Do we CRT the coefficients?} Only the client, only at the very end: $\Decode$ runs an INTT per limb (fused with the CRT constants), reconstructs each big coefficient with the CRT on the host, and applies the complex FFT. The server never reconstructs a big integer; it only uses BConv, which works on word-sized residues.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.97cm,y=0.95cm,font=\scriptsize,>=Stealth,
+   op/.style={draw, rounded corners=2pt, fill=white, inner sep=2pt, align=center, minimum height=0.5cm},
+   tr/.style={->, thick}, tl/.style={font=\tiny}]
+  % lanes (labels inside, at the left)
+  \fill[red!8]          (0,3.05) rectangle (18.6,4.15);
+  \fill[orange!10]      (0,1.85) rectangle (18.6,2.95);
+  \fill[blue!8]         (0,0.65) rectangle (18.6,1.75);
+  \fill[ForestGreen!10] (0,-0.55) rectangle (18.6,0.55);
+  \node[anchor=west,align=left] at (0.1,3.6)  {\textbf{slots}\\$\mathbb{C}^{N/2}$};
+  \node[anchor=west,align=left] at (0.1,2.4)  {\textbf{coefficients}\\big integers};
+  \node[anchor=west,align=left] at (0.1,1.2)  {\textbf{RNS-coeff.}\\$(\ell{+}1)\times N$};
+  \node[anchor=west,align=left] at (0.1,0)    {\textbf{RNS-NTT}\\$(\ell{+}1)\times N$};
+  % client / server split
+  \draw[dashed,gray] (5.45,-1.15) -- (5.45,4.5); \draw[dashed,gray] (14.95,-1.15) -- (14.95,4.5);
+  \node at (3.6,4.45) {\textbf{client}}; \node at (10.2,4.45) {\textbf{server}}; \node at (16.8,4.45) {\textbf{client}};
+  % encode
+  \node[op] (z) at (2.35,3.6) {$z$};
+  \node[op] (p) at (3.15,2.4) {$p$};
+  \node[op] (pr) at (3.95,1.2) {limbs};
+  \node[op] (pn) at (4.8,0) {$\ntt{p}$};
+  \draw[tr] (z) -- node[right,pos=0.35,tl] {IFFT, $\times\Delta$, round} (p);
+  \draw[tr] (p) -- node[right,pos=0.35,tl] {$\bmod q_i$} (pr);
+  \draw[tr] (pr) -- node[right,pos=0.35,tl] {NTT} (pn);
+  % encrypt, add/mult
+  \node[op] (enc) at (6.1,0) {$\Enc$\\elem.};
+  \node[op] (am) at (7.3,0) {$+,\times,\otimes$\\elem.};
+  \draw[tr] (pn) -- (enc); \draw[tr] (enc) -- (am);
+  % key switching
+  \node[op] (ks1) at (8.35,1.2) {ModUp\\BConv};
+  \node[op] (km)  at (9.3,0) {KeyMult\\elem.};
+  \node[op] (ks2) at (10.25,1.2) {ModDown\\BConv};
+  \node[op] (ks3) at (11.15,0) {$\ct'$};
+  \draw[tr] (am) -- node[left,tl] {INTT} (ks1);
+  \draw[tr] (ks1) -- node[left,tl] {NTT} (km);
+  \draw[tr] (km) -- node[left,tl] {INTT} (ks2);
+  \draw[tr] (ks2) -- node[left,tl,pos=0.6] {NTT} (ks3);
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror}] (7.85,-0.62) -- (10.85,-0.62) node[midway,below=4pt] {key switching (relin, rotation)};
+  % rescale
+  \node[op] (rs1) at (12.15,1.2) {last limb\\broadcast};
+  \node[op] (rs2) at (12.95,0) {$\Rescale$\\elem.};
+  \draw[tr] (ks3) -- node[right,tl,pos=0.4] {INTT} (rs1);
+  \draw[tr] (rs1) -- node[right,tl] {NTT} (rs2);
+  % automorphism
+  \node[op] (aut) at (14.3,0) {$\Aut$\\permute};
+  \draw[tr] (rs2) -- (aut);
+  % decrypt / decode
+  \node[op] (dec) at (15.75,0) {$\Dec$\\elem.};
+  \node[op] (dr) at (16.65,1.2) {limbs};
+  \node[op] (dc) at (17.45,2.4) {$p'$};
+  \node[op] (dz) at (18.15,3.6) {$z'$};
+  \draw[tr] (aut) -- (dec);
+  \draw[tr] (dec) -- node[left,tl] {INTT} (dr);
+  \draw[tr] (dr) -- node[left,tl] {CRT} (dc);
+  \draw[tr] (dc) -- node[left,tl] {FFT} (dz);
+\end{tikzpicture}
+\caption{The domain map of CKKS. The server works in the bottom lane (RNS-NTT). It goes up one lane (to RNS coefficients) only around a basis conversion, and only for the limbs being converted. The top two lanes are client-only.}
+\label{fig:domain-map}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Representation in and out of each step, the transforms it needs, and where it runs. ``$\ell'$'' $=\ell+1$ limbs, $K$ special primes, $\beta=\lceil\ell'/\alpha\rceil$ digits. Counts are per polynomial unless noted.}
+\label{tab:domains}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{6.1cm}>{\raggedright\arraybackslash}p{1.6cm}@{}}
+\toprule
+\textbf{step} & \textbf{input} & \textbf{output} & \textbf{transforms on the way} & \textbf{where} \\ \midrule
+$\Encode$ & slots & RNS-NTT & complex special IFFT, $\times\Delta$, round, reduce mod each $q_i$, then $\ell'$ NTTs & client (Cheddar: host + GPU) \\
+$\KeyGen$ & --- & RNS-NTT & $s$, $e$ sampled as small coefficients, NTT'd once; uniform $a$ sampled \emph{directly} as NTT values & client \\
+$\Enc$ & RNS-NTT & RNS-NTT & none (small $u,e_0,e_1$: NTT'd first) & client \\
+$\CAdd$, $\PMult$, tensor & RNS-NTT & RNS-NTT & none & server \\
+$\KeySwitch$ & RNS-NTT & RNS-NTT & ModUp: $\ell'$ INTTs, $\beta$ BConvs, $\beta(\ell'+K)-\ell'$ NTTs (new limbs only); ModDown (2 polys): $2K$ INTTs, 2 BConvs, $2\ell'$ NTTs & server \\
+$\Rescale$ & RNS-NTT & RNS-NTT & 1 INTT (last limb), broadcast, $\ell$ NTTs & server \\
+$\Aut$ (rotation) & RNS-NTT & RNS-NTT & none: a permutation in either domain & server \\
+$\ModRaise$ & RNS-NTT & RNS-NTT & INTT of the level-0 limb, lift to all primes, $L$ NTTs & server \\
+$\Dec$ & RNS-NTT & RNS-NTT & none ($c_0+c_1s$ element-wise) & client \\
+$\Decode$ & RNS-NTT & slots & $\ell'$ INTTs (fused with CRT constants), CRT to big ints, complex FFT & client (host) \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Encoding: slots are values at complex roots}\label{sec:encode}
+CKKS packs $N/2$ complex numbers into one polynomial by the same trick as the NTT, but over $\mathbb{C}$: a message is the list of values of a polynomial at the roots of $X^N+1$, so multiplying polynomials multiplies the values slot by slot.
+
+\begin{definition}[Canonical embedding and slots]
+Let $\zeta=e^{i\pi/N}$. The canonical embedding $\sigma:\mathcal{R}\to\mathbb{C}^N$ evaluates a polynomial at all roots $\zeta^{2k+1}$ of $X^N+1$; it is a ring homomorphism, $\sigma(ab)=\sigma(a)\odot\sigma(b)$. For a real polynomial the values come in conjugate pairs, $a(\overline{\zeta^{j}})=\overline{a(\zeta^{j})}$, so only $N/2$ are independent. CKKS takes as \emph{slots} the values at
+\[
+\rho_j=\zeta^{5^j \bmod 2N},\qquad j=0,\dots,N/2-1,
+\]
+(the conjugates $\overline{\rho_j}=\zeta^{-5^j}$ cover the other half; Figure~\ref{fig:unitcircle}(c) draws them for $N=8$). Ordering the slots by powers of 5 is what makes rotations cyclic (Section~\ref{sec:rotation}).
+\end{definition}
+
+\begin{definition}[$\Encode$, $\Decode$]
+For $z\in\mathbb{C}^{N/2}$, let $z_{\mathrm{full}}\in\mathbb{C}^N$ be $z$ extended by conjugates. Then
+\[
+\Encode(z;\Delta)=\round{\sigma^{-1}(\Delta z_{\mathrm{full}})}\in\mathcal{R},
+\qquad
+\Decode(p;\Delta)=\tfrac{1}{\Delta}\big(p(\rho_0),\dots,p(\rho_{N/2-1})\big).
+\]
+\end{definition}
+
+Because $\sigma/\sqrt N$ is unitary, $\sigma^{-1}=\frac1N\sigma^{*}$ (conjugate transpose); with $z_{\mathrm{full}}$ arranged in the root order of $\sigma$ (value $z_j$ at $\rho_j$ and $\overline{z_j}$ at $\overline{\rho_j}$), the inverse has the closed form $p_k=\frac{2}{N}\,\mathrm{Re}\sum_j \Delta z_j\rho_j^{-k}$, and it is computed with an $O(N\log N)$ complex FFT (the ``special FFT''~\cite{ckks-boot}). Note that this FFT over $\mathbb{C}$ and the NTT over $\mathbb{Z}_{q_i}$ are \emph{different transforms} with different jobs: the FFT is part of the \emph{encoding} (it defines what a slot is), while the NTT is an implementation detail of polynomial \emph{multiplication}. A CKKS slot is not an NTT coordinate.
+
+\toybox{encoding $z_1$ and $z_2$ ($N=8$)}{%
+Slots sit at $\rho_j=\zeta^{5^j\bmod16}$, i.e., at the powers $\toyslotexp$ of $\zeta$. Encoding without and with the scale $\Delta=2^{10}$:
+\begin{center}\small
+\begin{tabular}{@{}l|rrr|rrr@{}}
+\toprule
+ & \multicolumn{3}{c|}{$z_1=(1,2,3,4)$} & \multicolumn{3}{c}{$z_2=(5,6,7,8)$} \\
+ & $\sigma^{-1}(z_1)$ & $\times\Delta$ & $p_1$ & $\sigma^{-1}(z_2)$ & $\times\Delta$ & $p_2$ \\ \midrule
+\inputtab{gen/tab-encode.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+Three observations. (i) The constant coefficient is the mean of the slots ($2.5$ and $6.5$). (ii) $z_2=z_1+4\cdot\mathbf{1}$, and a constant vector encodes to a constant polynomial, so $p_2$ differs from $p_1$ only in $X^0$ ($2560+4\cdot1024=6656$). (iii) Rounding is the first approximation: $\Decode(p_1)$ is within $\toyencerr$ of $z_1$.}
+
+\archbox{encoding}{%
+Encoding is client work (and, for plaintext weights, offline server work): a complex FFT of size $N/2$ in floating point, a rounding to integers that may exceed 64 bits (Cheddar uses big integers here), a reduction mod each prime, and $\ell+1$ NTTs on the GPU. Its output is NTT form. For ML inference the \emph{volume} of encoded plaintexts is the problem, not the arithmetic: encoded weights take 1.5\,TB for BERT-Base and 112\,TB for Llama3-8B at 51 limbs; Cerium compresses them to 16.6\,GB and 982\,GB~\cite{cerium}.}
+
+\subsection{Keys}\label{sec:keys}
+\begin{definition}[$\KeyGen$]
+Sample $s\leftarrow\chi_s$ (ternary). Then:
+\begin{itemize}
+    \item \textbf{Public key:} $a\samplefrom\Rq{Q_L}$, $e\leftarrow\chi_e$; \ $\pk=(b,a)=(-as+e,\ a)\in\Rq{Q_L}^2$.
+    \item \textbf{Key-switching key} from a polynomial $s'$ to $s$ (hybrid, $\dnum$ digits $\mathcal{D}_j$ of the chain with $D_j=\prod_{q_i\in\mathcal{D}_j}q_i$): for $j=0,\dots,\dnum-1$, sample $a_j\samplefrom\Rq{PQ_L}$, $e_j\leftarrow\chi_e$ and set
+    \[
+    \evk_{s'\to s}^{(j)}=(b_j,a_j)=\big(-a_js+e_j+P\cdot g_j\cdot s',\ a_j\big)\in\Rq{PQ_L}^2,
+    \qquad g_j=\widehat{D}_j\cdot\big(\widehat{D}_j^{-1}\bmod D_j\big),\ \ \widehat{D}_j=Q_L/D_j .
+    \]
+    \item \textbf{Relinearization key} $\rlk=\evk_{s^2\to s}$ and \textbf{rotation (Galois) keys} $\gk_r=\evk_{s(X^{5^r})\to s}$, one per rotation amount $r$ (and one for conjugation).
+\end{itemize}
+\end{definition}
+
+The factor $g_j$ is the CRT ``unit vector'' of digit $j$: it is $\equiv1$ modulo the primes of $\mathcal{D}_j$ and $\equiv0$ modulo all other primes, so $\sum_j (d\bmod D_j)\,g_j\equiv d \pmod{Q_L}$ for any $d$. Section~\ref{sec:keyswitch} shows how it is used. A key encrypts $P\cdot s'$ ``digit by digit'' over the larger modulus $PQ_L$.
+
+\domain All keys are stored in the RNS-NTT domain over all $L+1+K$ primes. Since the NTT is a bijection, a uniformly random $a$ can be sampled \emph{directly} as NTT values (Cheddar's \texttt{SampleRandomPolynomial} notes that the sample ``can be regarded to be NTT-applied or not''). The small polynomials $s$ and $e$ are sampled as integer coefficients, written into every limb (a negative value $-v$ becomes $q_i-v$), and NTT'd once. In practice $a$ is often regenerated from a PRNG seed to halve key storage and traffic~\cite{ark}.
+
+\toybox{keys}{%
+$s=\toys$ (Hamming weight $\toysHW$). The public key and the three evaluation keys of the example ($\rlk$, $\gk_1$ for $g=5$, $\gk_2$ for $g=25\bmod16=9$) are generated as above. One evaluation key is $2$ digits $\times$ $2$ polynomials $\times$ $6$ limbs $=24$ limbs, three times the size of a ciphertext (8 limbs); with real parameters the ratio is $\approx5\times$.}
+
+\subsection{Encryption and decryption}\label{sec:enc}
+\begin{definition}[$\Enc$, $\Dec$]
+Public-key encryption of a plaintext $p\in\Rq{Q_L}$: sample $u\leftarrow\chi_s$, $e_0,e_1\leftarrow\chi_e$ and output
+\[
+\Enc_{\pk}(p)=(c_0,c_1)=(bu+e_0+p,\ au+e_1)\in\Rq{Q_L}^2 .
+\]
+Secret-key encryption: sample $a$ uniform and $e\leftarrow\chi_e$ and output $(c_0,c_1)=(-as+p+e,\ a)$.
+Decryption at level $\ell$: \ $\Dec_{s}(c_0,c_1)=c_0+c_1s \bmod Q_\ell$.
+\end{definition}
+
+(Cheddar's client interface, which is meant for testing, uses the secret-key form.) For a fresh ciphertext, $c_0+c_1s=p+(eu+e_0+e_1s)$: the plaintext plus a small noise, and $\Decode(\Dec(\ct);\Delta)\approx z$.
+
+\domain With $\ntt{b},\ntt{a}$ (the key) and $\ntt{p}$ (the plaintext) already in NTT form, and $u,e_0,e_1$ NTT'd right after sampling, encryption is
+\[
+\ntt{c}_0=\ntt{b}\odot\ntt{u}+\ntt{e}_0+\ntt{p},\qquad \ntt{c}_1=\ntt{a}\odot\ntt{u}+\ntt{e}_1
+\]
+on every limb: one element-wise kernel (Cheddar's \texttt{kernel::Encrypt} computes $-\ntt{a}\ntt{s}+\ntt{m}+\ntt{e}$ in a single pass with Montgomery multiplication). Decryption is likewise one element-wise multiply--accumulate (Cheddar's \texttt{PAccum}), and the result stays in NTT form until $\Decode$.
+
+\toybox{encrypting $p_1$}{%
+The fresh ciphertext $\ct_1=(c_0,c_1)$ in the RNS-NTT domain (natural order), $c_0$:
+\begin{center}\small
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+ & $k=0$ & $1$ & $2$ & $3$ & $4$ & $5$ & $6$ & $7$ \\ \midrule
+\inputtab{gen/tab-ct1-c0.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+and $c_1$:
+\begin{center}\small
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+ & $k=0$ & $1$ & $2$ & $3$ & $4$ & $5$ & $6$ & $7$ \\ \midrule
+\inputtab{gen/tab-ct1-c1.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+These look uniformly random, as they should. Decrypting ($\ntt{c}_0+\ntt{c}_1\odot\ntt{s}$, then INTT and CRT) gives $p_1$ plus the noise
+$\toynoiseone$, which decodes to
+\[
+z_1'=\toyzonedecre\qquad(\text{imaginary parts}\le\toyzonedecim),
+\]
+and $\ct_2$ decodes to $z_2'=\toyztwodecre$. The noise is a few units against $\Delta=1024$, i.e., about $10^{-2}$ in the slots.}
+
+\archbox{encryption and decryption}{%
+Both are single element-wise passes over $2(\ell+1)N$ words: memory-bound and cheap compared with anything on the server. The expensive parts on the client are $\Encode$/$\Decode$ (complex FFT, big-integer rounding and CRT) and sampling. Cheddar explicitly treats client functions as test-only and optimizes the server side.}

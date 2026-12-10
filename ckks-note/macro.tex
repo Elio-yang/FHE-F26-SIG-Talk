@@ -1,0 +1,158 @@
+% ============================================================
+% Common math macros for cryptography notes
+% ============================================================
+
+% --- Blackboard bold sets ---
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\FF}{\mathbb{F}}
+\newcommand{\NN}{\mathbb{N}}
+\newcommand{\RR}{\mathbb{R}}
+
+% --- Calligraphic ---
+\newcommand{\Ring}{\mathcal{R}}
+
+% --- Crypto operations ---
+\newcommand{\Enc}{\mathsf{Enc}}
+\newcommand{\Dec}{\mathsf{Dec}}
+\newcommand{\KeyGen}{\mathsf{KeyGen}}
+\newcommand{\Eval}{\mathsf{Eval}}
+\newcommand{\Setup}{\mathsf{Setup}}
+\newcommand{\Lift}{\mathsf{Lift}}
+\newcommand{\Encode}{\mathsf{Encode}}
+\newcommand{\Decode}{\mathsf{Decode}}
+\newcommand{\CAdd}{\mathsf{CAdd}}
+\newcommand{\PMult}{\mathsf{PMult}}
+\newcommand{\CMult}{\mathsf{CMult}}
+\newcommand{\Relin}{\mathsf{Relin}}
+\newcommand{\Rescale}{\mathsf{Rescale}}
+\newcommand{\ModSwitch}{\mathsf{ModSwitch}}
+\newcommand{\Rot}{\mathsf{Rot}}
+\newcommand{\rlk}{\mathsf{rlk}}
+
+% --- Keys and ciphertexts ---
+\newcommand{\ct}{\mathsf{ct}}
+\newcommand{\C}{\mathsf{C}}
+\newcommand{\pk}{\mathsf{pk}}
+\newcommand{\sk}{\mathsf{sk}}
+\newcommand{\SK}{\mathsf{SK}}
+\newcommand{\PK}{\mathsf{PK}}
+
+% --- Database / PIR ---
+\newcommand{\DB}{\mathsf{DB}}
+\newcommand{\DS}{\mathsf{DS}}
+\newcommand{\Preproc}{\mathsf{Preproc}}
+\newcommand{\PreprocTime}{\mathsf{T_{pre}}}
+\newcommand{\PreprocSpace}{\mathsf{S_{pre}}}
+\newcommand{\AnswerTime}{\mathsf{T_{ans}}}
+\newcommand{\Zq}{\Z_q}
+\newcommand{\CRT}{\mathsf{CRT}}
+
+% --- Notation ---
+\newcommand{\inddeg}{\mathtt{deg}_{\mathsf{ind}}}
+\newcommand{\LiftRep}[2]{\left\langle #1 \right\rangle_{#2}}
+
+% --- Transforms ---
+\newcommand{\NTT}{\mathsf{NTT}}
+
+% --- Sampling arrows ---
+\newcommand{\from}{\leftarrow}                  % deterministic: x <- D
+\newcommand{\samplefrom}{\xleftarrow{\$}}        % random: x <-$ D
+
+% --- Common operators ---
+\newcommand{\Xor}{\oplus}
+\newcommand{\isom}{\cong}
+% \gcd is already standard LaTeX
+% \bmod (binary mod), \pmod (parenthetical), \mod (amsmath) are standard
+
+% --- Complexity ---
+\newcommand{\negl}{\mathsf{negl}}
+\newcommand{\poly}{\mathsf{poly}}
+\newcommand{\polylog}{\mathsf{polylog}}
+
+
+% --- Rings ----
+\newcommand{\Rf}{\mathbb{Z}[x]/(X^N+1)}
+\newcommand{\Rqf}{(\mathbb{Z}/q\mathbb{Z})[x]/(X^N+1)}
+
+
+
+\newcommand{\blockt}[1]{\noindent\textbf{#1.}}
+
+% ============================================================
+% ckks-note additions (same style as the crypto-notes macros)
+% ============================================================
+\newcommand{\Rq}[1]{\mathcal{R}_{#1}}            % R_q = Z_q[X]/(X^N+1)
+\newcommand{\round}[1]{\left\lfloor #1 \right\rceil}
+\newcommand{\cent}[2]{\left[ #1 \right]_{#2}}    % centered residue
+\newcommand{\INTT}{\mathsf{INTT}}
+\newcommand{\BConv}{\mathsf{BConv}}
+\newcommand{\ModUp}{\mathsf{ModUp}}
+\newcommand{\ModDown}{\mathsf{ModDown}}
+\newcommand{\KeyMult}{\mathsf{KeyMult}}
+\newcommand{\KeySwitch}{\mathsf{KeySwitch}}
+\newcommand{\Decomp}{\mathsf{Decomp}}
+\newcommand{\PAdd}{\mathsf{PAdd}}
+\newcommand{\HMult}{\mathsf{HMult}}
+\newcommand{\HRot}{\mathsf{HRot}}
+\newcommand{\Tensor}{\mathsf{Tensor}}
+\newcommand{\Aut}{\mathsf{Aut}}
+\newcommand{\ModRaise}{\mathsf{ModRaise}}
+\newcommand{\CtS}{\mathsf{CoeffToSlot}}
+\newcommand{\StC}{\mathsf{SlotToCoeff}}
+\newcommand{\EvalMod}{\mathsf{EvalMod}}
+\newcommand{\Boot}{\mathsf{Boot}}
+\newcommand{\evk}{\mathsf{evk}}
+\newcommand{\gk}{\mathsf{gk}}
+\newcommand{\dnum}{\mathsf{dnum}}
+\newcommand{\level}{\ell}
+\newcommand{\Qhat}[1]{\widehat{Q}_{#1}}
+\newcommand{\ntt}[1]{\widehat{#1}}               % NTT-domain value
+
+% boxes ------------------------------------------------------
+% running example (blue), architect's view (green), definitions use \purplebox
+\newcommand{\toybox}[2]{%
+  \begin{tcolorbox}[colframe=blue!60!black, colback=blue!4, breakable,
+    title={\bf Running example: #1}, fonttitle=\small, left=4pt, right=4pt]
+    #2
+  \end{tcolorbox}}
+\newcommand{\archbox}[2]{%
+  \begin{tcolorbox}[colframe=ForestGreen!75!black, colback=ForestGreen!5, breakable,
+    title={\bf Architect's view: #1}, fonttitle=\small, left=4pt, right=4pt]
+    #2
+  \end{tcolorbox}}
+\newcommand{\notebox}[1]{%
+  \begin{tcolorbox}[colframe=gray!60, colback=gray!6, breakable, left=4pt, right=4pt]
+    #1
+  \end{tcolorbox}}
+% \input of generated table bodies inside tabular (primitive input avoids
+% the "Misplaced \noalign" problem of LaTeX's \input before \bottomrule)
+\makeatletter
+\newcommand{\inputtab}[1]{\@@input #1 }
+\makeatother
+
+% ------------------------------------------------------------
+% No colour boxes: running examples, architect's notes and rules are
+% indented blocks with a run-in heading (overrides the tcolorbox versions).
+% ------------------------------------------------------------
+\definecolor{toycolor}{HTML}{1F4E9A}
+\definecolor{archcolor}{HTML}{1E7B34}
+\definecolor{rulecolor}{HTML}{8E1F5A}
+\definecolor{domcolor}{HTML}{B35900}
+\newenvironment{indentblock}{\par\vspace{2pt}\begin{adjustwidth}{1.4em}{0em}}{\end{adjustwidth}\par\vspace{2pt}}
+\renewcommand{\toybox}[2]{\begin{indentblock}\textcolor{toycolor}{\textbf{Running example: #1.}}\ #2\end{indentblock}}
+\renewcommand{\archbox}[2]{\begin{indentblock}\textcolor{archcolor}{\textbf{Architect's view: #1.}}\ #2\end{indentblock}}
+\renewcommand{\notebox}[1]{\begin{indentblock}#1\end{indentblock}}
+\newcommand{\rulebox}[2]{\begin{indentblock}\textcolor{rulecolor}{\textbf{#1.}}\ #2\end{indentblock}}
+\newcommand{\domain}{\textcolor{domcolor}{\textbf{Domain.}}}
+
+% ------------------------------------------------------------
+% Important definitions and theorems: plain black frame, no colour.
+% ------------------------------------------------------------
+\tcbset{plainframe/.style={enhanced, breakable, colback=white, colframe=black,
+  boxrule=0.5pt, arc=0pt, outer arc=0pt, left=5pt, right=5pt, top=2pt, bottom=2pt,
+  before skip=6pt, after skip=6pt}}
+\tcolorboxenvironment{definition}{plainframe}
+\tcolorboxenvironment{theorem}{plainframe}
+\tcolorboxenvironment{fact}{plainframe}
+\tcolorboxenvironment{lemma}{plainframe}
+\renewcommand{\rulebox}[2]{\begin{tcolorbox}[plainframe]\textbf{#1.}\ #2\end{tcolorbox}}

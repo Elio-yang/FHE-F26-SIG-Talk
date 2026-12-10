@@ -1,0 +1,217 @@
+\section{CRT and the Residue Number System}\label{sec:crt}
+A CKKS coefficient is an integer modulo $Q_L$ with well over 1{,}000 bits. Multiplying two such numbers with schoolbook multi-precision arithmetic would take thousands of word products with carries. The Chinese remainder theorem (CRT) replaces one huge modulus by many word-sized primes and makes the arithmetic \emph{carry-free} and \emph{embarrassingly parallel}. The same theorem, applied to polynomials, is the NTT (Section~\ref{sec:ntt}) and, over $\mathbb{C}$, the CKKS slot encoding (Section~\ref{sec:encode}). This section states the CRT in the forms RNS-CKKS uses~\cite{ckks-rns}.
+
+\subsection{The theorem for integers}
+\begin{theorem}[CRT]
+Let $q_0,\dots,q_\ell$ be pairwise coprime ($\gcd(q_i,q_j)=1$ for $i\ne j$) and $Q=\prod_i q_i$. For any residues $x_0,\dots,x_\ell$ the system $x\equiv x_i\pmod{q_i}$, $i=0,\dots,\ell$, has a solution $x$, unique modulo $Q$. Equivalently, the map
+\[
+\phi:\ \mathbb{Z}_Q\to\mathbb{Z}_{q_0}\times\cdots\times\mathbb{Z}_{q_\ell},\qquad
+\phi(x)=(x\bmod q_0,\ \dots,\ x\bmod q_\ell)
+\]
+is a ring isomorphism: a bijection with $\phi(x+y)=\phi(x)+\phi(y)$ and $\phi(xy)=\phi(x)\odot\phi(y)$ component-wise.
+\end{theorem}
+
+\textbf{The explicit solution.} Let $\Qhat{i}=Q/q_i$ (the product of all moduli except $q_i$). Since $\gcd(\Qhat{i},q_i)=1$, Bézout's identity gives integers $M_i,m_i$ with
+\[
+M_i\Qhat{i}+m_iq_i=1,\qquad\text{i.e.,}\qquad M_i=\Qhat{i}^{-1}\bmod q_i .
+\]
+Then
+\begin{equation}\label{eq:crt}
+x=\Big(\sum_{i=0}^{\ell}x_i\,M_i\,\Qhat{i}\Big)\bmod Q=\Big(\sum_{i=0}^{\ell}\big(x_i\cdot\Qhat{i}^{-1}\bmod q_i\big)\cdot\Qhat{i}\Big)\bmod Q .
+\end{equation}
+\emph{Why it works:} modulo $q_j$, every term with $i\ne j$ vanishes ($q_j$ divides $\Qhat{i}$), and the $j$-th term is $x_jM_j\Qhat{j}=x_j(1-m_jq_j)\equiv x_j$. The vectors $E_i=M_i\Qhat{i}$ are the CRT ``unit vectors'': $E_i\equiv1\pmod{q_i}$ and $E_i\equiv0$ modulo every other $q_j$, so~\eqref{eq:crt} writes $x$ in the basis $\{E_i\}$. \emph{Uniqueness:} if $x$ and $x'$ have the same residues, $q_i\mid x-x'$ for all $i$, hence $Q\mid x-x'$. Consequently the residues identify $x$ only within a window of $Q$ consecutive integers: $[0,Q)$, or the centered $(-Q/2,Q/2]$ used for signed values. A number outside the window is silently confused with $x\bmod Q$; this is why $Q$ must exceed every coefficient a computation can produce.
+
+\toybox{$Q=3\cdot5\cdot7=105$}{%
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & mod 3 & mod 5 & mod 7 \\ \midrule
+$x=23$ & 2 & 3 & 2 \\
+$y=40$ & 1 & 0 & 5 \\
+$x+y=63$ & 0 & 3 & 0 \\
+$x\cdot y=920\equiv80$ & 2 & 0 & 3 \\ \bottomrule
+\end{tabular}
+\end{center}
+Each column is computed independently: $(2\cdot1,\ 3\cdot0,\ 2\cdot5 \bmod 7)=(2,0,3)=\phi(80)$. Going back with~\eqref{eq:crt}: $E_0=35\cdot(35^{-1}\bmod3)=35\cdot2=70$, $E_1=21\cdot(21^{-1}\bmod5)=21$, $E_2=15\cdot(15^{-1}\bmod7)=15$, and $2\cdot70+3\cdot21+2\cdot15=233\equiv23 \pmod{105}$.}
+
+The moduli must be pairwise coprime: with moduli 4 and 6, the numbers 0 and 12 give the same pair $(0,0)$, and only 12 of the $4\cdot6=24$ residue pairs ever occur. In practice the moduli are distinct primes.
+
+\subsection{Computing inverses: the extended Euclidean algorithm}\label{sec:egcd}
+Equation~\eqref{eq:crt} needs the modular inverses $\Qhat{i}^{-1}\bmod q_i$; so do BConv~\eqref{eq:bconv}, rescaling ($q_\ell^{-1}\bmod q_i$), ModDown ($P^{-1}\bmod q_i$) and the INTT ($N^{-1}\bmod q_i$). They are computed once per parameter set, on the host, by the extended Euclidean algorithm.
+
+\begin{algorithm}[htbp]
+\caption{Extended Euclid: $\mathsf{EGCD}(a,b)$ returns $(g,s,t)$ with $g=\gcd(a,b)=sa+tb$}\label{alg:egcd}
+\KwIn{integers $a\ge b\ge0$}
+$(r_0,s_0,t_0)\leftarrow(a,1,0)$;\quad $(r_1,s_1,t_1)\leftarrow(b,0,1)$\;
+$i\leftarrow1$\;
+\While{$r_i\neq0$}{
+  $k_i\leftarrow\lfloor r_{i-1}/r_i\rfloor$ \tcp*{quotient of one division step}
+  $(r_{i+1},s_{i+1},t_{i+1})\leftarrow(r_{i-1}-k_ir_i,\ s_{i-1}-k_is_i,\ t_{i-1}-k_it_i)$\;
+  $i\leftarrow i+1$\;
+}
+\Return{$(r_{i-1},s_{i-1},t_{i-1})$}
+\end{algorithm}
+
+\textbf{How it works.} The $r_i$ are the remainders of Euclid's algorithm, so the last non-zero one is $\gcd(a,b)$. The algorithm maintains the invariant $r_i=s_ia+t_ib$ for every row: it holds for the two initial rows, and each new row is the previous row minus $k_i$ times the current one, so it is preserved. When the gcd is 1, the final row reads $1=sa+tb$, i.e., $tb\equiv1\pmod a$: $t\bmod a$ is the inverse of $b$ modulo $a$. The remainders at least halve every two steps, so there are $O(\log b)$ iterations, each one division. (For a prime modulus, Fermat's little theorem $b^{-1}\equiv b^{\,q-2}\pmod q$ is an alternative that needs only modular multiplications.)
+
+\toybox{$\Qhat{3}^{-1}\bmod q_3$ for the running-example chain}{%
+$\Qhat{3}=q_0q_1q_2=\crtQhatd\equiv\crtQhatdmod\pmod{\crtqd}$. Extended Euclid on $(a,b)=(\crtqd,\crtQhatdmod)$, each row satisfying $r_i=s_i\cdot\crtqd+t_i\cdot\crtQhatdmod$:
+\begin{center}\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$i$ & $r_i$ & $s_i$ & $t_i$ & $k_i$ \\ \midrule
+\inputtab{gen/tab-egcd.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+Row 6 gives $1=\crtbezs\cdot\crtqd+(\crtbezt)\cdot\crtQhatdmod$, so $\Qhat{3}^{-1}\equiv\crtbezt\equiv\crtinvd\pmod{\crtqd}$.}
+
+\textbf{Inverse CRT, step by step.} With the constants $\Qhat{i}$ and $\Qhat{i}^{-1}\bmod q_i$ precomputed, reconstruction~\eqref{eq:crt} is: (1) multiply each residue by its constant modulo its own prime, $y_i=x_i\Qhat{i}^{-1}\bmod q_i$ (word arithmetic); (2) form $\sum_iy_i\Qhat{i}$ (big-integer multiply-accumulate); (3) reduce modulo $Q$, and center if the value is signed. Step (2) produces a number below $(\ell+1)Q$, so step (3) only subtracts a small multiple of $Q$.
+
+\toybox{reconstructing a coefficient of $p_1$}{%
+The coefficient of $X^1$ in $p_1$ (Section~\ref{sec:encode}) is stored as the residues $\crtxres$ modulo the chain $(q_0,q_1,q_2,q_3)$, $Q=\crtQ$:
+\begin{center}\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$q_i$ & $x_i$ & $\Qhat{i}^{-1}\bmod q_i$ & $y_i=x_i\Qhat{i}^{-1}\bmod q_i$ & $\Qhat{i}=Q/q_i$ \\ \midrule
+\inputtab{gen/tab-crt.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+$\sum_iy_i\Qhat{i}=\crtsum=\crtsumu\cdot Q+\crtxmod$. Reducing modulo $Q$ gives $\crtxmod$, and centering gives $\crtxcent$, the original coefficient.}
+
+\textbf{Garner's algorithm (mixed radix).} An alternative avoids the large products of step (2) until the very end. Write $x=v_0+v_1q_0+v_2q_0q_1+\cdots+v_\ell q_0\cdots q_{\ell-1}$ with digits $0\le v_i<q_i$. Reducing this identity modulo $q_i$ gives the recurrence
+\[
+v_0=x_0,\qquad v_i=\big(x_i-(v_0+v_1q_0+\cdots+v_{i-1}q_0\cdots q_{i-2})\big)\cdot(q_0\cdots q_{i-1})^{-1}\bmod q_i ,
+\]
+in which every operation is a word operation modulo $q_i$ (the bracket is evaluated modulo $q_i$). The digits are then combined with a Horner-style big-integer evaluation. The digits also order numbers: $x$ is in the upper half of $[0,Q)$ (negative when centered) exactly when its leading digits are large. For the coefficient above, the digits are $\crtgarner$, i.e., $x=\crtgarnerx=Q-277$.
+
+\archbox{CRT reconstruction is client-only}{%
+Reconstructing one coefficient costs $O(\ell^2)$ word operations plus big-integer work, for each of $N$ coefficients. CKKS does it exactly once, in $\Decode$ on the client (Cheddar computes it on the host with a big-integer library, after an INTT on the GPU that already folds in the constants $\Qhat{i}^{-1}N^{-1}$). The server never reconstructs a big integer: when it needs residues modulo other primes, it uses basis conversion (Section~\ref{sec:bconv}), which evaluates~\eqref{eq:crt} modulo each new prime and skips the reduction modulo $Q$.}
+
+\subsection{The CRT for rings and for polynomials}\label{sec:crt-poly}
+\begin{theorem}[CRT, algebraic form]
+Let $R$ be a commutative ring and $I_1,\dots,I_h$ ideals that are pairwise comaximal ($I_i+I_j=R$ for $i\ne j$). Then the map $x\mapsto(x\bmod I_1,\dots,x\bmod I_h)$ induces a ring isomorphism
+\[
+R\big/\textstyle\bigcap_iI_i\ \cong\ \prod_{i=1}^h R/I_i .
+\]
+\end{theorem}
+With $R=\mathbb{Z}$ and $I_i=(q_i)$ this is the integer CRT. With $R=\mathbb{Z}_q[X]$ and $I_i=(X-r_i)$ for distinct roots $r_i$ of a polynomial $f$, it says that a polynomial modulo $f$ is determined by its values at the roots, since $a(X)\bmod(X-r_i)=a(r_i)$.
+
+\textbf{Roots of $X^N+1$.} An $N$-th root of $-1$ is a solution of $x^N=-1$; over $\mathbb{C}$ these are $x_k=e^{i\pi(2k+1)/N}$, $k=0,\dots,N-1$: the \emph{odd} powers of $\zeta=e^{i\pi/N}$, a primitive $2N$-th root of unity (the even powers solve $X^N-1$, consistent with $X^{2N}-1=(X^N-1)(X^N+1)$). For $N=2^m$, the odd powers of $\zeta$ are exactly the primitive $2N$-th roots of unity, so $X^N+1$ is the $2N$-th cyclotomic polynomial,
+\[
+X^{N}+1=\Phi_{2N}(X)=\prod_{\substack{1\le k<2N\\ k\ \mathrm{odd}}}\big(X-\zeta^{k}\big),
+\]
+which is irreducible over $\mathbb{Q}$. This is why $\mathcal{R}=\mathbb{Z}[X]/(X^N+1)$ is a ``power-of-two cyclotomic ring''.
+
+\textbf{Modulo an NTT-friendly prime.} Over $\mathbb{Z}_q$ with $q\equiv1\pmod{2N}$ there is an element $\psi$ of multiplicative order exactly $2N$, so $\psi^N\equiv-1$ and $X^N+1$ splits into distinct linear factors:
+\[
+X^N+1\equiv\prod_{k=0}^{N-1}\big(X-\psi^{2k+1}\big)\pmod q ,\qquad\text{hence}\quad
+\Rq{q}\ \cong\ \underbrace{\mathbb{Z}_q\times\cdots\times\mathbb{Z}_q}_{N},\ \ a\mapsto\big(a(\psi),\dots,a(\psi^{2N-1})\big).
+\]
+This ``full slot decomposition'' is the NTT (Section~\ref{sec:ntt}): polynomial multiplication becomes component-wise multiplication. Over $\mathbb{C}$, the same statement with $\zeta$ in place of $\psi$ is the canonical embedding that defines CKKS slots (Section~\ref{sec:encode}).
+
+\toybox{$X^4+1$ over $\mathbb{Z}_{17}$}{%
+$\psi=2$ has order 8 modulo 17 ($2^4=16\equiv-1$), and $X^4+1\equiv(X-2)(X-8)(X-15)(X-9)\pmod{17}$, with roots $\psi^{1,3,5,7}=\crtroots$. Hence $\Rq{17}\cong\mathbb{Z}_{17}^4$ via $a\mapsto(a(2),a(8),a(15),a(9))$. Over $\mathbb{C}$, the roots of $X^4+1$ are $\zeta,\zeta^3,\zeta^5,\zeta^7$ with $\zeta=e^{i\pi/4}=(1+i)/\sqrt2$, i.e., $\zeta,\ i\zeta,\ -\zeta,\ -i\zeta$.}
+
+\subsection{RNS: a polynomial becomes a matrix of words}
+Applying $\phi$ to every coefficient gives the ring isomorphism
+\[
+\Rq{Q_\ell}\ \cong\ \Rq{q_0}\times\Rq{q_1}\times\cdots\times\Rq{q_\ell}.
+\]
+\begin{definition}[RNS representation]
+For pairwise coprime moduli $\mathcal{C}=\{q_0,\dots,q_\ell\}$ with $Q_\ell=\prod_iq_i$, the RNS representation of $a\in\Rq{Q_\ell}$ is the tuple of \emph{limbs} $(a\bmod q_0,\dots,a\bmod q_\ell)\in\prod_i\Rq{q_i}$, each limb an array of $N$ residues.
+\end{definition}
+The polynomial is thus an $(\ell+1)\times N$ matrix of words: \emph{rows are limbs, columns are coefficients}. Addition and multiplication act on each row independently, with no carries between limbs. This \emph{residue number system} (RNS) representation is used by every modern CKKS implementation~\cite{ckks-rns}.
+
+\toybox{the plaintext $p_1$ of $z_1$ in RNS}{%
+In Section~\ref{sec:encode} we will encode $z_1=(1,2,3,4)$ into the integer polynomial
+$p_1=\toypone$ (coefficients of $1,X,\dots,X^7$). Its four limbs are
+\begin{center}\small
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+ & $X^0$ & $X^1$ & $X^2$ & $X^3$ & $X^4$ & $X^5$ & $X^6$ & $X^7$ \\ \midrule
+\inputtab{gen/tab-p1-rns.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+Negative coefficients become $q_i-|a_j|$, so $-277$ is stored as $\toyqrawa-277=65260$ in limb~0 but as $876$ in limb~1 (this is the column reconstructed in Section~\ref{sec:egcd}). The row for $q_0=\toyqa$ needs 17 bits, the others 10--11 bits: in a real system all limbs use the same 32-bit (Cheddar) or 64-bit word.}
+
+\archbox{why RNS}{%
+\begin{itemize}
+    \item \textbf{No big-integer arithmetic.} A 1{,}400-bit product needs about 2{,}000 32-bit products with carries; in RNS it is 51 independent 32-bit modular products.
+    \item \textbf{Limbs are independent.} Add, multiply, NTT and automorphism run limb by limb. A limb is the natural unit to give to a thread block, a stream, or a GPU.
+    \item \textbf{The catch: some steps mix limbs.} Anything that needs the \emph{integer} value of a coefficient (changing the modulus, dividing by a prime) must read a whole column. These are the basis conversions below, and they are what forces data out of the NTT domain (Section~\ref{sec:domain-map}) and across GPUs (Section~\ref{sec:multigpu}).
+\end{itemize}}
+
+\subsection{Basis conversion}\label{sec:bconv}
+CKKS repeatedly needs the residues of the same coefficient modulo \emph{new} primes: adding the special primes before key switching (ModUp), removing them afterwards (ModDown), dividing by the last prime (Rescale), and lifting to the full chain in bootstrapping (ModRaise). Reconstructing $x$ with~\eqref{eq:crt} and reducing it modulo each new prime would require big integers ($\Qhat{i}$ has $\approx1{,}370$ bits). \emph{Fast basis conversion} evaluates the same sum modulo each new prime directly and skips the final reduction modulo $Q$.
+
+\begin{definition}[Fast basis conversion, $\BConv$]
+Let $\mathcal{C}=\{q_0,\dots,q_{r-1}\}$ with $Q=\prod q_i$, and $\mathcal{B}=\{p_0,\dots,p_{t-1}\}$. For $x$ given by its residues $x_i=x\bmod q_i$,
+\begin{equation}\label{eq:bconv}
+\BConv_{\mathcal{C}\to\mathcal{B}}(x)_j=\sum_{i=0}^{r-1}\underbrace{\big(x_i\cdot\Qhat{i}^{-1}\bmod q_i\big)}_{y_i\ \text{(step 1)}}\cdot\underbrace{\big(\Qhat{i}\bmod p_j\big)}_{T_{j,i}\ \text{(table)}}\ \bmod p_j ,\qquad j=0,\dots,t-1.
+\end{equation}
+Here residues are taken in $[0,q)$ (\emph{not} centered) and $x\in[0,Q)$; then it returns the residues of $x+u\cdot Q$ for some integer $0\le u<r$, not of $x$ itself.
+\end{definition}
+
+The slack $u\cdot Q$ appears because $\sum_i y_i\Qhat{i}$ is a sum of $r$ terms, each less than $Q$, and is never reduced modulo $Q$. It is harmless in CKKS: in ModUp a multiple of $Q$ cancels in the gadget-encoded message term (it only enlarges the key-switching noise slightly), and in ModDown it becomes a tiny extra error after division (Section~\ref{sec:keyswitch}); a rescale by a single prime has no slack at all, since $u<1$.
+
+\toybox{moving $23$ from $\{3,5,7\}$ to $\{11,13\}$}{%
+$x_i=(2,3,2)$; step 1 multiplies by $\Qhat{i}^{-1}\bmod q_i=(2,1,1)$, giving $y_i=(1,3,2)$; step 2 forms $\sum_i y_i\Qhat{i}=1\cdot35+3\cdot21+2\cdot15=128$ and reduces by the new primes: $128\bmod11=7$, $128\bmod13=11$. But $23\bmod11=1$: the result belongs to $128=23+1\cdot105$, so $u=1$. In the CKKS toy, the slack values of the relinearization ModUp are shown in Section~\ref{sec:keyswitch}; they are all $0$ or $1$.}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Stealth,
+    cell/.style={draw=gray!60, minimum size=0.45cm, inner sep=0pt},
+    lab/.style={font=\footnotesize, anchor=east}]
+  % ---- input limbs y (r x N): 4 rows x 10 columns
+  \begin{scope}[shift={(0,0)}]
+    \foreach \i in {0,...,3} \foreach \j in {0,...,9}
+      \node[cell, fill=blue!12] at (\j*0.46, -\i*0.46) {};
+    \foreach \i in {0,...,3} \node[cell, fill=red!45] at (4*0.46, -\i*0.46) {};
+    \foreach \i/\l in {0/q_0,1/q_1,2/q_2,3/q_{r-1}} \node[lab] at (-0.3,-\i*0.46) {$\l$};
+    \node[above, font=\footnotesize] at (2.07,0.3) {$Y$: $r$ limbs $\times N$ (coefficients)};
+    \node[below, font=\footnotesize, align=center] at (2.07,-1.75) {step 1: $y_{i,k}=x_{i,k}\Qhat{i}^{-1}\bmod q_i$\\(fused into the INTT)};
+    \node[above, red!60!black, font=\footnotesize] at (4*0.46,-1.72) {$k$};
+  \end{scope}
+  \node at (4.95,-0.69) {\Large$\Rightarrow$};
+  % ---- table T (t x r): 3 rows x 4 cols
+  \begin{scope}[shift={(6.2,0)}]
+    \foreach \i in {0,...,2} \foreach \j in {0,...,3}
+      \node[cell, fill=orange!30] at (\j*0.46, -\i*0.46) {};
+    \foreach \i/\l in {0/p_0,1/p_1,2/p_{t-1}} \node[lab] at (-0.3,-\i*0.46) {$\l$};
+    \node[above, font=\footnotesize] at (0.69,0.3) {$T$: $t\times r$};
+    \node[below, font=\footnotesize, align=center] at (0.69,-1.25) {$T_{j,i}=\Qhat{i}\bmod p_j$\\(constants, reused)};
+  \end{scope}
+  \node at (8.45,-0.69) {\Large$\times$};
+  % ---- column k of Y
+  \begin{scope}[shift={(9.2,0)}]
+    \foreach \i in {0,...,3} \node[cell, fill=red!45] at (0, -\i*0.46) {};
+    \node[above, font=\footnotesize] at (0,0.3) {$y_{\cdot,k}$};
+  \end{scope}
+  \node at (9.9,-0.69) {\Large$=$};
+  % ---- output (t x N): 3 rows x 10 cols
+  \begin{scope}[shift={(11.0,0)}]
+    \foreach \i in {0,...,2} \foreach \j in {0,...,9}
+      \node[cell, fill=ForestGreen!15] at (\j*0.46, -\i*0.46) {};
+    \foreach \i in {0,...,2} \node[cell, fill=red!45] at (4*0.46, -\i*0.46) {};
+    \foreach \i/\l in {0/p_0,1/p_1,2/p_{t-1}} \node[lab] at (-0.3,-\i*0.46) {$\l$};
+    \node[above, font=\footnotesize] at (2.07,0.3) {output: $t$ new limbs $\times N$};
+    \node[below, font=\footnotesize, align=center] at (2.07,-1.25) {column $k$: $T\cdot y_{\cdot,k}\bmod p_j$\\(then NTT under each $p_j$)};
+  \end{scope}
+\end{tikzpicture}
+\caption{Basis conversion as a small matrix multiply. Each coefficient $k$ (a column, red) of the $r$ input limbs is scaled (step 1) and multiplied by the $t\times r$ constant table $T$, giving column $k$ of the $t$ new limbs. Over all $N$ columns this is a $(t\times r)\cdot(r\times N)$ GEMM that reuses a small constant table, and the only kernel that reads every limb of a coefficient.}
+\label{fig:bconv}
+\end{figure}
+
+\archbox{basis conversion as a kernel}{%
+\begin{itemize}
+    \item \textbf{Shape.} Per coefficient, a $t\times r$ matrix--vector product of modular MACs (Figure~\ref{fig:bconv}); over all $N$ coefficients, a $(t\times r)\cdot(r\times N)$ GEMM with a tiny, reused left matrix. Step~1 is element-wise and is usually fused into the preceding INTT (Cheddar's \texttt{INTTAndMultConst}).
+    \item \textbf{Bound.} It reads $r$ words and writes $t$ words per coefficient for $rt$ MACs: the highest arithmetic intensity in CKKS. In a Cheddar bootstrap on an RTX 5090, BConv takes 2.5\,ms, moves 5.6\,GB and executes 8\,G core integer multiply-adds: about 1.4 op/B, below the $\approx2.5$ op/B L2 ridge. (Cheddar's original BConv kernel was compute-bound; Theodosian's reformulation made it $1.5\times$ faster and memory-bound~\cite{theodosian}.)
+    \item \textbf{Data access.} It is the only kernel that reads a \emph{column} of the limb matrix: a strided access on one GPU, and an all-to-all exchange when limbs are distributed over GPUs (Section~\ref{sec:multigpu}).
+    \item \domain It needs \emph{coefficients}, so every BConv on NTT-domain data is wrapped as INTT $\to$ BConv $\to$ NTT. This sandwich appears in every key switch, rescale and ModRaise.
+\end{itemize}}
+
+The kernel below computes~\eqref{eq:bconv} with one thread per coefficient. It accumulates the $r$ products lazily in a 64-bit register and reduces once, which is valid when primes are below $2^{28}$ and $r\le256$ (Cheddar instead skips intermediate reductions when a static bound check allows it). The helper functions \texttt{mul\_mod} and \texttt{barrett64} are defined in Section~\ref{sec:modred}.
+\inputminted{cuda}{code/kernels/bconv.cuh}

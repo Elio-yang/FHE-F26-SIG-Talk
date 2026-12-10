@@ -1,0 +1,14 @@
+# build outputs and the local Overleaf clone
+tmp/
+_minted-*
+*.synctex.gz
+.overleaf/
+__pycache__/
+
+# The parent fhe-sig/.gitignore excludes *tex, *.sty, fig/ and makefile (the talk
+# repo publishes only PDFs). The notes publish their sources, so re-include them here.
+!tex/
+!*.tex
+!*.sty
+!fig/
+!Makefile

@@ -1,0 +1,297 @@
+\section{The Number Theoretic Transform}\label{sec:ntt}
+RNS makes every coefficient a machine word; the NTT makes polynomial multiplication cheap. It is the second half of the ``double-CRT'' representation that every CKKS ciphertext lives in, and it is the most frequent non-trivial kernel. See~\cite{ntt-guide,longa-naehrig} for a detailed treatment.
+
+\subsection{A polynomial is also $N$ points}
+A polynomial of degree $<N$ is fixed by its $N$ coefficients, or equally by its values at any $N$ distinct points. Values make multiplication easy, $(f\cdot g)(x_i)=f(x_i)\,g(x_i)$, so a product costs $N$ multiplications instead of $N^2$. Two catches: $f\cdot g$ has degree $2N-2$, so $N$ values are not enough, \emph{unless} the points satisfy $x_i^N=-1$, in which case the wrap-around $X^N=-1$ of $\Rq{q}$ happens by itself; and converting between the two forms costs $N^2$ at arbitrary points, \emph{unless} the points are roots of unity, in which case an FFT does it in $N\log N$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.48\linewidth]{fig/coeff-vs-values.png}
+\caption{Two ways to store the same polynomial.}
+\end{figure}
+
+\subsection{Roots of unity and NTT-friendly primes}
+The roots of $X^N+1$ are the odd powers of a primitive $2N$-th root of unity. Over $\mathbb{C}$ this root is $\zeta=e^{i\pi/N}$, and CKKS will use it to define \emph{slots} (Section~\ref{sec:encode}). Over $\mathbb{Z}_q$ we need an integer $\psi$ with $\psi^{2N}\equiv1$ and $\psi^N\equiv-1 \pmod q$; such a $\psi$ exists if and only if $2N\mid q-1$. Hence:
+\[
+\text{every CKKS prime satisfies}\quad \purple{q_i\equiv1 \pmod{2N}}, \qquad X^N+1\equiv\prod_{k=0}^{N-1}\big(X-\psi_i^{2k+1}\big)\pmod{q_i}.
+\]
+For $N=2^{16}$ this means $q_i\equiv1 \pmod{131{,}072}$.
+
+\toybox{roots of unity mod 17, and in our chain}{%
+In $\mathbb{Z}_{17}$, $\psi=2$ has order 8 and $2^4=16\equiv-1$: the odd powers $2,8,15,9$ are the four roots of $X^4+1$.
+For our running example ($N=8$, $2N=16$), the smallest primitive 16-th roots are
+$\psi_0=\toypsia$ (mod $\toyqa$), $\psi_1=\toypsib$ (mod $\toyqb$), $\psi_2=\toypsic$ (mod $\toyqc$), $\psi_3=\toypsid$ (mod $\toyqd$), and $\toypsipa$, $\toypsipb$ for the special primes $\toypa$, $\toypb$.
+Note that every prime has its \emph{own} $\psi_i$: the NTT of limb $i$ evaluates at different points than the NTT of limb $j$.}
+
+\subsection{The negacyclic NTT}
+\begin{definition}[NTT and INTT]
+Let $q\equiv1\pmod{2N}$ be prime and $\psi$ a primitive $2N$-th root of unity mod $q$. For $a=\sum_j a_jX^j\in\Rq{q}$,
+\[
+\NTT(a)=\ntt{a}=(\ntt{a}_0,\dots,\ntt{a}_{N-1}),\qquad
+\ntt{a}_k=a(\psi^{2k+1})=\sum_{j=0}^{N-1}a_j\,\psi^{(2k+1)j}\bmod q,
+\]
+\[
+\INTT(\ntt{a})_j = N^{-1}\sum_{k=0}^{N-1}\ntt{a}_k\,\psi^{-(2k+1)j}\bmod q .
+\]
+By the CRT for polynomials, $\NTT:\Rq{q}\to\mathbb{Z}_q^N$ is a ring isomorphism, so
+\[
+a\cdot b=\INTT\big(\NTT(a)\odot\NTT(b)\big)\quad\text{in } \Rq{q}.
+\]
+\end{definition}
+
+\toybox{the $N=4$, $q=17$ product, through the NTT}{%
+Points $\psi^{1,3,5,7}=(2,8,15,9)$.
+\[
+\begin{array}{r@{\ }c@{\ }l@{\qquad}r@{\ }c@{\ }l}
+a=(3,1,4,2) &\xrightarrow{\NTT}& \ntt{a}=(3,16,1,9), & b=(2,5,0,1) &\xrightarrow{\NTT}& \ntt{b}=(3,10,1,11),\\[2pt]
+\ntt{a}\odot\ntt{b} &=& (9,7,1,14) & &\xrightarrow{\INTT}& (12,13,11,10)=a\cdot b .
+\end{array}
+\]
+The same folded product as in Section~\ref{sec:lattice}, now with 4 multiplications instead of 16.}
+
+\subsection{Matrix form: cyclic versus negacyclic, and the twist}
+Written as a matrix, the NTT is a Vandermonde matrix at the odd powers of $\psi$:
+\[
+\ntt{a}=V\mathbf{a},\qquad
+V=\begin{pmatrix}
+1&\psi&\psi^2&\cdots&\psi^{N-1}\\
+1&\psi^3&\psi^6&\cdots&\psi^{3(N-1)}\\
+\vdots&&&\ddots&\vdots\\
+1&\psi^{2N-1}&\psi^{2(2N-1)}&\cdots&\psi^{(2N-1)(N-1)}
+\end{pmatrix},\qquad V_{kj}=\psi^{(2k+1)j}.
+\]
+Which points we evaluate at decides which convolution we get:
+
+\begin{lemma}[Cyclic]\label{lem:cyclic} Evaluating at the $N$ \emph{even} powers $\psi^0,\psi^2,\dots,\psi^{2N-2}$ (the $N$-th roots of unity, roots of $X^N-1$) determines $a\cdot b\bmod(X^N-1)$: the cyclic convolution.\end{lemma}
+
+\begin{lemma}[Negacyclic]\label{lem:negacyclic} Evaluating at the $N$ \emph{odd} powers $\psi^1,\psi^3,\dots,\psi^{2N-1}$ (the roots of $X^N+1$) determines $a\cdot b\bmod(X^N+1)$: the negacyclic convolution, i.e., multiplication in $\Rq{q}$.\end{lemma}
+
+Both follow from the polynomial CRT of Section~\ref{sec:crt-poly}. Lemma~\ref{lem:negacyclic} is the one FHE needs; it reduces to the ordinary cyclic DFT by a \emph{twist}. With $\omega=\psi^2$ (a primitive $N$-th root of unity), $\psi^{(2k+1)j}=\omega^{kj}\psi^{j}$, so
+\[
+V=W\cdot\mathrm{diag}(\psi^0,\psi^1,\dots,\psi^{N-1}),\qquad W_{kj}=\omega^{kj}:
+\qquad
+\ntt{a}=W\big(\psi^0a_0,\ \psi^1a_1,\ \dots,\ \psi^{N-1}a_{N-1}\big)^T .
+\]
+That is, pre-multiply coefficient $j$ by $\psi^j$ and apply a standard length-$N$ DFT over $\mathbb{Z}_q$ with root $\omega$. The inverse is the inverse DFT followed by the inverse twist:
+\[
+a_j=N^{-1}\,\psi^{-j}\sum_{k=0}^{N-1}\ntt{a}_k\,\omega^{-kj}\bmod q,\qquad\text{since } W^{-1}=N^{-1}\big(\omega^{-kj}\big)_{jk}.
+\]
+
+\toybox{the twist mod 17}{%
+$\psi=2$, $\omega=\psi^2=4$, and
+\[
+V=\begin{pmatrix}1&2&4&8\\1&8&13&2\\1&15&4&9\\1&9&13&15\end{pmatrix},\qquad
+W=\begin{pmatrix}1&1&1&1\\1&4&16&13\\1&16&1&16\\1&13&16&4\end{pmatrix}.
+\]
+For $a=(3,1,4,2)$ the twisted vector is $(3\cdot1,\ 1\cdot2,\ 4\cdot4,\ 2\cdot8)\equiv(3,2,16,16)$, and $W(3,2,16,16)^T\equiv(3,16,1,9)=\ntt{a}$, as before. Going back: $N^{-1}=13$, $\omega^{-1}=13$, $\psi^{-1}=9 \pmod{17}$ recover $(3,1,4,2)$. The even powers $(1,4,16,13)$ would instead give the cyclic product modulo $X^4-1$.}
+
+\subsection{The fast NTT: butterflies}
+Split $a$ by the parity of its coefficients, $a(X)=a_e(X^2)+X\,a_o(X^2)$ with $a_e(Y)=a_0+a_2Y+\dots+a_{N-2}Y^{N/2-1}$ and $a_o(Y)=a_1+a_3Y+\dots+a_{N-1}Y^{N/2-1}$.
+
+\begin{lemma}[Butterfly]\label{lem:butterfly} For any $x$,
+\[
+a(x)=a_e(x^2)+x\,a_o(x^2),\qquad a(-x)=a_e(x^2)-x\,a_o(x^2).
+\]
+\end{lemma}
+The roots of $X^N+1$ come in pairs $\pm x$ (since $\psi^{N}=-1$, $\psi^{2k+1+N}=-\psi^{2k+1}$), and their squares are the $N/2$ roots of $X^{N/2}+1$. So the evaluations of the degree-$<N$ polynomial $a$ at all $N$ roots follow from the evaluations of the two half-size polynomials $a_e,a_o$ at the $N/2$ squared roots, with one multiplication by $x$ per pair. This pair of outputs is a \emph{butterfly}: one modular multiplication by a \emph{twiddle factor}, one addition and one subtraction. Recursing gives $T(N)=2T(N/2)+O(N)$, i.e., $T(N)=O(N\log N)$: $\frac N2\log_2N$ butterflies. At $N=2^{16}$ that is $524{,}288$ butterflies per limb instead of $4.3\times10^9$ multiply-adds.
+
+\toybox{one level of the recursion mod 17}{%
+$a=3+X+4X^2+2X^3$, so $a_e=3+4y$, $a_o=1+2y$. For the pair $\pm2$: $y=4$, $a_e(4)=2$, $a_o(4)=9$, so $a(2)=2+2\cdot9\equiv3$ and $a(-2)=a(15)=2-2\cdot9\equiv1$. For the pair $\pm8$: $y=13$, $a_e=4$, $a_o=10$, so $a(8)\equiv16$ and $a(-8)=a(9)\equiv9$. Together $\ntt{a}=(3,16,1,9)$.}
+
+Implementations use the iterative form: the \emph{Cooley--Tukey} (CT) butterfly $(u,v)\mapsto(u+wv,\ u-wv)$ for the forward transform, which takes coefficients in natural order and leaves the evaluations in \emph{bit-reversed} order (Figure~\ref{fig:butterfly}), and the \emph{Gentleman--Sande} (GS) butterfly $(u,v)\mapsto(u+v,\ (u-v)w)$ for the inverse, which takes bit-reversed input and returns natural order~\cite{longa-naehrig}. The twist $\psi^j$ is folded into the twiddles, which are stored as $\psi^{\mathrm{bitrev}(i)}$. Since every element-wise operation is order-agnostic, data simply stays in bit-reversed order in the NTT domain; only the automorphism (Section~\ref{sec:rotation}) has to know about it.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=3.1cm,y=0.62cm,font=\small,>=Stealth]
+  \foreach \s in {0,1,2,3} \foreach \r in {0,...,7}
+     \fill (\s,-\r) circle (1.6pt);
+  \foreach \r in {0,...,7} \node[left] at (-0.04,-\r) {$a_{\r}$};
+  \foreach \r/\l in {0/0,1/4,2/2,3/6,4/1,5/5,6/3,7/7} \node[right] at (3.04,-\r) {$\ntt{a}_{\l}$};
+  \foreach \r in {0,1,2,3} {
+     \draw[blue!70,thick] (0,-\r) -- (1,-\r); \draw[blue!70] (0,-\r) -- (1,-\r-4);
+     \draw[red!70] (0,-\r-4) -- (1,-\r); \draw[red!70,thick] (0,-\r-4) -- (1,-\r-4);}
+  \foreach \b in {0,4} \foreach \r in {0,1} {
+     \draw[blue!70,thick] (1,-\b-\r) -- (2,-\b-\r); \draw[blue!70] (1,-\b-\r) -- (2,-\b-\r-2);
+     \draw[red!70] (1,-\b-\r-2) -- (2,-\b-\r); \draw[red!70,thick] (1,-\b-\r-2) -- (2,-\b-\r-2);}
+  \foreach \b in {0,2,4,6} {
+     \draw[blue!70,thick] (2,-\b) -- (3,-\b); \draw[blue!70] (2,-\b) -- (3,-\b-1);
+     \draw[red!70] (2,-\b-1) -- (3,-\b); \draw[red!70,thick] (2,-\b-1) -- (3,-\b-1);}
+  \node at (0.5,0.8) {stage 1: $t=4$}; \node at (1.5,0.8) {stage 2: $t=2$}; \node at (2.5,0.8) {stage 3: $t=1$};
+  \node[align=left,anchor=west,font=\footnotesize] at (3.55,-3.5) {\textcolor{blue!70}{blue}: input $u$\\ \textcolor{red!70}{red}: input $v$, multiplied by\\ \quad the twiddle $w=\psi^{\mathrm{br}(m+g)}$\\ output $(u+wv,\ u-wv)$\\[4pt] each stage: $N/2$ butterflies,\\ one full pass over the limb\\[4pt] outputs in bit-reversed order:\\ position $r$ holds $\ntt{a}_{\mathrm{br}(r)}$};
+\end{tikzpicture}
+\caption{Cooley--Tukey negacyclic NTT for $N=8$: $\log_2N=3$ stages of $N/2=4$ butterflies on pairs $t$ apart. Inputs in natural order, outputs in bit-reversed order.}
+\label{fig:butterfly}
+\end{figure}
+
+
+\subsection{Double-CRT: the representation a ciphertext lives in}\label{sec:double-crt}
+Combining RNS (across primes) and the NTT (across roots) gives two isomorphisms in a row,
+\[
+\Rq{Q_\ell}\ \xrightarrow{\ \text{RNS}\ }\ \prod_{i=0}^{\ell}\Rq{q_i}\ \xrightarrow{\ \NTT\text{ per limb}\ }\ \prod_{i=0}^{\ell}\mathbb{Z}_{q_i}^{N},
+\]
+so a polynomial becomes an $(\ell+1)\times N$ grid of words in which \emph{every} addition and multiplication is element-wise. Following Cheddar~\cite{cheddar} we call the two forms:
+\begin{itemize}
+    \item \textbf{coefficient representation}: cell $(i,j)$ holds $a_j\bmod q_i$. A column is the RNS form of one integer coefficient, so BConv works on it.
+    \item \textbf{evaluation (NTT) representation}: cell $(i,k)$ holds $a(\psi_i^{2k+1})\bmod q_i$. Multiplication is element-wise. If the $\psi_i$ are chosen as the CRT components of one root $\Psi$ modulo $Q$, a column is the RNS form of the evaluation $a(\Psi^{2k+1})\bmod Q$: a residue modulo $Q$ only. Reducing it modulo a new prime $p$ does not give $a(\psi_p^{2k+1})$.
+\end{itemize}
+Figure~\ref{fig:double-crt} shows the two forms. That last point is the whole reason CKKS ever leaves the NTT domain: \purple{BConv needs an integer that is meaningful modulo any prime, and only the coefficients are such integers}. Section~\ref{sec:domain-map} lists exactly when that happens.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\footnotesize,>=Stealth,x=1cm,y=1cm]
+  \def\c{0.48}
+  % ---- (a) big-integer coefficients: tall cells
+  \begin{scope}[shift={(0,0)}]
+    \foreach \j in {0,...,7} \draw[fill=orange!15] (\j*\c,0) rectangle ++(\c,-4*\c);
+    \foreach \j/\l in {0/a_0,1/a_1,2/a_2,7/a_{N-1}} \node[above,font=\scriptsize] at (\j*\c+0.24,0) {$\l$};
+    \node[above,font=\scriptsize] at (4.5*\c+0.24,0) {$\cdots$};
+    \node[rotate=90,font=\scriptsize,gray!60!black] at (2*\c+0.24,-2*\c) {$\approx\log_2Q$ bits};
+    \node[align=center,font=\small\bfseries] at (1.92,0.75) {coefficients in $\mathbb{Z}_Q$};
+    \node[align=center,font=\scriptsize] at (1.92,-2.4) {$N$ big integers\\(one polynomial $a\in\Rq{Q}$)};
+  \end{scope}
+  \draw[->,very thick] (4.15,-0.96) -- node[above,font=\scriptsize,align=center] {RNS: each\\coeff.\ $\bmod q_i$} (5.95,-0.96);
+  \draw[<-,thick,gray] (4.15,-1.5) -- node[below,font=\scriptsize,gray!50!black,align=center] {CRT\\(client only)} (5.95,-1.5);
+  % ---- (b) RNS coefficient form
+  \begin{scope}[shift={(6.45,0)}]
+    \foreach \i in {0,...,3} \foreach \j in {0,...,7} \draw[gray!60,fill=blue!8] (\j*\c,-\i*\c) rectangle ++(\c,-\c);
+    \foreach \i in {0,...,3} \draw[fill=red!45] (2*\c,-\i*\c) rectangle ++(\c,-\c);
+    \foreach \i/\l in {0/q_0,1/q_1,2/\vdots,3/q_\ell} \node[anchor=east,font=\scriptsize] at (-0.05,-\i*\c-0.24) {$\l$};
+    \node[align=center,font=\small\bfseries] at (1.92,0.75) {RNS, coefficient form};
+    \node[above,font=\scriptsize] at (2*\c+0.24,0) {$j$};
+    \node[align=center,font=\scriptsize] at (1.92,-2.4) {cell $(i,j)$: $a_j\bmod q_i$\\\textcolor{red!70!black}{column $=$ one coefficient: BConv}};
+  \end{scope}
+  \draw[->,very thick] (10.6,-0.96) -- node[above,font=\scriptsize,align=center] {$\NTT_{q_i}$\\per limb (row)} (12.4,-0.96);
+  \draw[<-,thick] (10.6,-1.5) -- node[below,font=\scriptsize] {$\INTT$} (12.4,-1.5);
+  % ---- (c) RNS-NTT (evaluation) form
+  \begin{scope}[shift={(12.9,0)}]
+    \foreach \i in {0,...,3} \foreach \j in {0,...,7} \draw[gray!60,fill=ForestGreen!10] (\j*\c,-\i*\c) rectangle ++(\c,-\c);
+    \draw[fill=ForestGreen!60] (5*\c,-1*\c) rectangle ++(\c,-\c);
+    \foreach \i/\l in {0/q_0,1/q_1,2/\vdots,3/q_\ell} \node[anchor=east,font=\scriptsize] at (-0.05,-\i*\c-0.24) {$\l$};
+    \node[align=center,font=\small\bfseries] at (1.92,0.75) {RNS-NTT form};
+    \node[above,font=\scriptsize] at (5*\c+0.24,0) {$k$};
+    \node[align=center,font=\scriptsize] at (1.92,-2.4) {cell $(i,k)$: $a(\psi_i^{2k+1})\bmod q_i$\\\textcolor{ForestGreen!50!black}{each cell alone: $+$, $\times$ element-wise}};
+  \end{scope}
+\end{tikzpicture}
+\caption{Double-CRT. A polynomial with $N$ huge coefficients (left) becomes, by the CRT applied to each coefficient, an $(\ell+1)\times N$ matrix of word-sized residues (middle), and, by an NTT on each row, the evaluation form (right) in which addition and multiplication are element-wise. A \emph{column} of the middle form is the RNS representation of one coefficient, which is what basis conversion needs; a column of the right form has no such meaning.}
+\label{fig:double-crt}
+\end{figure}
+
+\toybox{$p_1$ in the evaluation representation}{%
+Applying the NTT to each limb of $p_1$ (Section~\ref{sec:crt}) gives, in natural order ($\ntt{p}_{1,k}=p_1(\psi_i^{2k+1})\bmod q_i$):
+\begin{center}\small
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+ & $k=0$ & $1$ & $2$ & $3$ & $4$ & $5$ & $6$ & $7$ \\ \midrule
+\inputtab{gen/tab-p1-ntt.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+No visible structure is left. Multiplying two plaintexts is now 32 independent word multiplications; we check in the script that $\INTT(\ntt{p}_1\odot\ntt{p}_2)$ equals the negacyclic product $p_1p_2$ limb by limb.}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Stealth, x=1cm, y=1cm]
+  \def\s{0.5}
+  \newcommand{\lgrid}[1]{%
+    \foreach \i in {0,...,3} \foreach \k in {0,...,7}
+      \draw[gray!60, fill=#1] (\k*\s,-\i*\s) rectangle ++(\s,-\s);
+    \foreach \i in {0,...,3} \node[anchor=east, font=\footnotesize] at (-0.06,-\i*\s-0.25) {$q_{\i}$};}
+  \tikzset{desc/.style={anchor=north west, align=left, text width=4.4cm, font=\footnotesize},
+           ttl/.style={anchor=south west, font=\small\bfseries}}
+  % (a) element-wise
+  \begin{scope}[shift={(0,0)}]
+    \lgrid{blue!8}
+    \fill[blue!60] (2*\s,-1*\s) rectangle ++(\s,-\s);
+    \node[ttl] at (-0.4,0.08) {(a) element-wise};
+    \node[desc] at (4.12,0) {Each word on its own: $c_{i,k}=a_{i,k}\cdot b_{i,k}\bmod q_i$ (add, sub, mult, MAC, scale). No reuse: $\approx0.3$ op/B, bound by memory bandwidth.};
+  \end{scope}
+  % (b) NTT / INTT
+  \begin{scope}[shift={(9.1,0)}]
+    \lgrid{white}
+    \foreach \k in {0,...,7} \fill[orange!55] (\k*\s,-1*\s) rectangle ++(\s,-\s);
+    \foreach \k in {0,...,3} \draw[orange!65!black, thick] ({\k*0.5+0.25},-0.75) to[out=90,in=90,looseness=0.9] ({\k*0.5+2.25},-0.75);
+    \node[ttl] at (-0.4,0.08) {(b) NTT / INTT};
+    \node[desc] at (4.12,0) {Within one limb (row): butterflies on pairs $(k,k+t)$, here the first stage with $t=4$; $\log_2N$ stages, one pass over the row each. $\approx1.3$ op/B, L2-bound.};
+  \end{scope}
+  % (c) BConv
+  \begin{scope}[shift={(0,-3.1)}]
+    \lgrid{white}
+    \foreach \i in {0,...,3} \fill[red!50] (3*\s,-\i*\s) rectangle ++(\s,-\s);
+    \foreach \i in {0,1} \foreach \k in {0,...,7}
+      \draw[ForestGreen!60, fill=ForestGreen!10] (\k*\s,-2.25-\i*\s) rectangle ++(\s,-\s);
+    \foreach \i in {0,1} \fill[red!50] (3*\s,-2.25-\i*\s) rectangle ++(\s,-\s);
+    \foreach \i in {0,1} \node[anchor=east,font=\footnotesize] at (-0.06,-2.25-\i*\s-0.25) {$p_{\i}$};
+    \draw[->, red!70!black, very thick] (2.25,-1.0) -- (2.25,-2.7);
+    \node[ttl] at (-0.4,0.08) {(c) BConv};
+    \node[desc] at (4.12,0) {Across limbs (one column): the residues of coefficient $k$ modulo all $q_i$ become residues modulo new primes $p_j$, a $t\times r$ matrix--vector product per column. Highest reuse, $\approx1.4$ op/B. Needs coefficient form.};
+  \end{scope}
+  % (d) automorphism
+  \begin{scope}[shift={(9.1,-3.1)}]
+    \lgrid{white}
+    \foreach \k in {0,...,7} \fill[ForestGreen!40] (\k*\s,-2*\s) rectangle ++(\s,-\s);
+    \foreach \k/\p in {0/2,1/7,2/4,3/1,4/6,5/3,6/0,7/5}
+      \draw[->, ForestGreen!55!black] ({\p*0.5+0.25},-2.05) to[out=-90,in=-90,looseness=1.1] ({\k*0.5+0.25},-2.05);
+    \node[ttl] at (-0.4,0.08) {(d) automorphism};
+    \node[desc] at (4.12,0) {A permutation within each limb, $\mathrm{out}[k]=\mathrm{in}[\pi(k)]$; shown: $\kappa_5$ for $N=8$, $\pi=(2,7,4,1,6,3,0,5)$. No arithmetic: pure data movement.};
+  \end{scope}
+\end{tikzpicture}
+\caption{The four kernel types of CKKS on the limb grid (rows: limbs $q_0,\dots,q_\ell$; columns: coefficients or NTT points). Every CKKS operation is a sequence of these.}
+\label{fig:kernels}
+\end{figure}
+
+\subsection{Modular reduction on a GPU}\label{sec:modred}
+Every butterfly and every element-wise product ends in a reduction $x\bmod q$ of a 64-bit (or 128-bit, for 64-bit words) product. Division is far too slow, so libraries use one of the methods in Table~\ref{tab:modred}. Cheddar~\cite{cheddar} runs in 32-bit words with primes below $2^{31}$ (and a ``25--30-bit prime system'' that combines primes to form each rescaling factor $\approx\Delta$), so a modular multiplication maps onto the GPU's integer multiply-add (IMAD) units.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Modular reduction methods for 32-bit words, as compared by Cheddar~\cite{cheddar}.}
+\label{tab:modred}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+\textbf{method} & \textbf{instructions} & \textbf{\# constants} & \textbf{output range} \\ \midrule
+Barrett~\cite{barrett} & \texttt{mulhi64} + \texttt{mullo64} + \texttt{add64} & 1 per prime & $[0,2q)$ \\
+Montgomery~\cite{montgomery} & \texttt{mulwide32} + \texttt{mullo32} + \texttt{add64} & 1 per prime & $[0,2q)$ \\
+Shoup & $2\times$\texttt{mullo32} + \texttt{add32} & 1 per operand (many) & $[0,2q)$ \\
+signed Montgomery & \texttt{mulhi32} + \texttt{mullo32} + \texttt{add32} & 1 per prime & $[-q,q)$ \\ \bottomrule
+\end{tabular}
+\end{table}
+
+Our snippets use Barrett reduction because it is the easiest to read: with $\mu=\lfloor2^{64}/q\rfloor$, $t=\lfloor x\mu/2^{64}\rfloor$ underestimates $\lfloor x/q\rfloor$ by at most one, so $x-tq\in[0,2q)$ and a single conditional subtraction finishes the job. Cheddar itself uses (signed) Montgomery multiplication and keeps operands in Montgomery form.
+\inputminted{cuda}{code/kernels/modarith.cuh}
+
+\subsection{The kernels: element-wise and NTT}\label{sec:ntt-kernels}
+The simplest CKKS kernel is an element-wise product over all limbs. One thread handles one word; \texttt{blockIdx.y} selects the limb, so no thread ever reads another limb.
+\inputminted{cuda}{code/kernels/elementwise.cuh}
+
+\archbox{element-wise kernels}{%
+8 bytes in and 4 out for $\approx6$ instructions: about 0.5 integer ops per byte, so bandwidth decides the speed and the only real optimization is to \emph{not} make the pass at all, i.e., fuse it into a neighbouring kernel. For one 48-limb polynomial, a product reads 24\,MiB and writes 12\,MiB. In a Cheddar bootstrap on an RTX 5090, element-wise kernels and automorphisms (``the rest'') take 11 of 22\,ms at $\approx0.3$ op/B~\cite{theodosian}.}
+
+The NTT kernel below is the textbook version: one launch per stage, one thread per butterfly. Thread $k$ belongs to group $g=\lfloor k/t\rfloor$, which shares the twiddle $\psi^{\mathrm{br}(m+g)}$, and works on the pair $(j,j+t)$. It is tested against the script (Appendix~\ref{app:kernels}); \texttt{LAUNCH(k, grid, block, args...)} stands for \texttt{k<<<grid, block>>>(args...)}.
+\inputminted{cuda}{code/kernels/ntt.cuh}
+The inverse transform uses the GS butterfly with twiddles $\psi^{-\mathrm{br}(i)}$ and a final multiplication by $N^{-1}$ (which libraries fold into the last stage or into the next constant multiplication, e.g., Cheddar's \texttt{INTTAndMultConst}):
+\inputminted{cuda}{code/kernels/intt.cuh}
+
+\archbox{the NTT on a GPU}{%
+\begin{itemize}
+    \item \textbf{Bytes, not butterflies.} The per-stage kernel above reads and writes every word $\log_2N$ times: for $N=2^{16}$ and 48 limbs, $16\times2\times12$\,MiB $=384$\,MiB per polynomial, against 24\,MiB if all stages stayed on chip.
+    \item \textbf{Why not one pass?} One limb is $2^{16}\times4$\,B $=256$\,KiB, larger than a thread block's shared memory ($\approx100$\,KB). Fast implementations therefore split the transform into 2--3 \emph{phases}, each doing several stages in registers and shared memory (a high-radix, ``four-step'' style decomposition), with on-the-fly twiddle generation to cut table traffic~\cite{iiswc-ntt,cheddar}.
+    \item \textbf{Measured.} For $N=2^{17}$ and 21 primes, batched radix-2 takes 1{,}426\,\textmu s, register-based radix-16 566\,\textmu s, an 8-point shared-memory version 329\,\textmu s, and adding on-the-fly twiddles 304\,\textmu s ($4.7\times$)~\cite{iiswc-ntt}.
+    \item \textbf{Bound.} Even optimized, the NTT does $\approx1.3$ core integer ops per byte. In a Cheddar bootstrap on an RTX 5090 it takes 5.3\,ms, moves 16\,GB and executes 21\,G IMADs: 16\,GB in 5.3\,ms is $\approx3$\,TB/s, above the DRAM roof (1.8\,TB/s, so L2 serves part of the traffic) and below the L2 roof (6\,TB/s). Theodosian identifies SM-to-L2 bandwidth as its bottleneck~\cite{theodosian}.
+\end{itemize}}
+
+\subsection{Four kernel types make up all of CKKS}
+Figure~\ref{fig:kernels} and Table~\ref{tab:kernels} summarize the vocabulary used in the rest of the notes. Every CKKS operation in Sections~\ref{sec:ckks-setup}--\ref{sec:boot} is described as a sequence of these four.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The four kernel types. Time shares are for one Cheddar bootstrap on an RTX 5090 (22\,ms in total including launch overhead, 53\,GB moved)~\cite{theodosian}.}
+\label{tab:kernels}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\toprule
+\textbf{kernel} & \textbf{access pattern} & \textbf{arithmetic intensity} & \textbf{share of a bootstrap} \\ \midrule
+element-wise & one word at a time (add, sub, mult, MAC, scale) & $\approx0.3$ op/B & \multirow{2}{4.6cm}{11\,ms, 31\,GB moved (``the rest'')} \\
+automorphism & permutation within each limb & 0 (pure data movement) & \\
+NTT / INTT & within one limb, $\log_2N$ stages & $\approx1.3$ op/B & 5.3\,ms, 16\,GB, 21\,G IMAD \\
+BConv & across limbs, per coefficient & $\approx1.4$ op/B & 2.5\,ms, 5.6\,GB, 8\,G IMAD \\ \bottomrule
+\end{tabular}
+\end{table}

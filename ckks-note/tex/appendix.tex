@@ -1,0 +1,114 @@
+\section{The Running Example at a Glance}\label{app:toy}
+All values are produced by \texttt{code/toy\_ckks.py} (\texttt{make toy}). Decoded values show the real parts; imaginary parts are pure noise and stay below the bound in the last column.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Every step of the running example. Scales are tracked exactly, as libraries do.}
+\label{tab:toy-trace}
+\begin{tabular}{@{}lllrll@{}}
+\toprule
+\textbf{step} & \textbf{operation} & \textbf{decoded (real part)} & \textbf{level} & \textbf{scale} & \textbf{$|\mathrm{Im}|\le$} \\ \midrule
+$\ct_1$ & $\Enc(\Encode(z_1))$ & $\toyzonedecre$ & 3 & $2^{10}$ & $\toyzonedecim$ \\
+$\ct_2$ & $\Enc(\Encode(z_2))$ & $\toyztwodecre$ & 3 & $2^{10}$ & $\toyztwodecim$ \\
+$\ct_+$ & $\CAdd(\ct_1,\ct_2)$ & $\toyadddecre$ & 3 & $2^{10}$ & $\toyadddecim$ \\
+$(d_0,d_1,d_2)$ & $\CMult(\ct_1,\ct_2)$ & $\toytensordecre$ & 3 & $2^{20}$ & $\toytensordecim$ \\
+$\ct_\mathrm{rl}$ & $\Relin(\cdot;\rlk)$ & $\toyrelindecre$ & 3 & $2^{20}$ & $\toyrelindecim$ \\
+$\ct_\times$ & $\Rescale$ by $q_3$ & $\toymuldecre$ & 2 & $\toymulscale$ & $\toymuldecim$ \\
+ & $\Rot_2(\ct_\times)$ & $\toyrottwodecre$ & 2 & $\toymulscale$ & $\toyrottwodecim$ \\
+$t_1$ & $\ct_\times+\Rot_2(\ct_\times)$ & $\toytonedecre$ & 2 & $\toymulscale$ & $\toytonedecim$ \\
+ & $\Rot_1(t_1)$ & $\toyrotonedecre$ & 2 & $\toymulscale$ & $\toyrotonedecim$ \\
+$t_2$ & $t_1+\Rot_1(t_1)$ & $\toyinnerdecre$ & 2 & $\toymulscale$ & $\toyinnerdecim$ \\
+$\ct_\mu$ & $\Rescale(\PMult(t_2,0.25))$ & $\toymeandecre$ & 1 & $\toymeanscale$ & $\toymeandecim$ \\
+$\ct_0$ & $\Rescale(\PMult(\ct_\mu,1/32))$ & $\toylvlzerodecre$ & 0 & $\toylvlzeroscale$ & --- \\
+ & after $\ModRaise$, $\EvalMod$, $\StC$ (in the clear) & $\toybootdecpolyre$ & --- & $\toylvlzeroscale$ & --- \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Plaintext $p_2$} (encoding of $z_2$) in RNS, coefficient form, and in the NTT domain:
+\begin{center}\small
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+coefficient form & $X^0$ & $X^1$ & $X^2$ & $X^3$ & $X^4$ & $X^5$ & $X^6$ & $X^7$ \\ \midrule
+\inputtab{gen/tab-p2-rns.tex}
+\midrule
+NTT form & $k=0$ & $1$ & $2$ & $3$ & $4$ & $5$ & $6$ & $7$ \\ \midrule
+\inputtab{gen/tab-p2-ntt.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{The relinearization input $d_2=c_1c'_1$} after the INTT of Algorithm~\ref{alg:ks}, line 1 (coefficient form):
+\begin{center}\small
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+ & $X^0$ & $X^1$ & $X^2$ & $X^3$ & $X^4$ & $X^5$ & $X^6$ & $X^7$ \\ \midrule
+\inputtab{gen/tab-d2-coeff.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+Its digits are the first two and the last two rows; compare with the ``input'' rows of the ModUp table in Section~\ref{sec:keyswitch}.
+
+\section{Testing the CUDA Snippets on a CPU}\label{app:kernels}
+Every kernel listed in these notes is a separate file in \texttt{code/kernels/}, included verbatim. No GPU is needed to check them: \texttt{code/cuda\_shim.h} defines \texttt{\_\_global\_\_}, \texttt{blockIdx}, \texttt{threadIdx}, \texttt{\_\_umul64hi} and a \texttt{LAUNCH} macro that runs every (block, thread) pair sequentially. This is a legal schedule for kernels that use neither shared memory nor \texttt{\_\_syncthreads}, which is true of all our snippets. Under \texttt{nvcc}, \texttt{LAUNCH(k, grid, block, args...)} is simply \texttt{k<<<grid, block>>>(args...)}.
+\inputminted{cuda}{code/cuda_shim.h}
+\texttt{code/test\_kernels.cpp} runs the kernels on the data exported by the toy script (\texttt{gen/toy\_data.h}) and compares them with the script's results or with plain \texttt{\%} arithmetic. \texttt{make test} prints:
+\begin{minted}[linenos=false]{text}
+mul_mod_kernel (Barrett) vs. %                 ok
+tensor_kernel d0                               ok
+tensor_kernel d1                               ok
+tensor_kernel d2                               ok
+ntt_forward(p1) vs. toy_ckks.py                ok
+ntt_inverse(ntt(p1)) == p1                     ok
+automorphism_kernel(g=5) vs. NTT(p1(X^5))      ok
+bconv_kernel (ModUp digit 1) vs. toy_ckks.py   ok
+key_mult_kernel acc0                           ok
+key_mult_kernel acc1                           ok
+rescale (INTT, broadcast, NTT, finish) c0      ok
+all kernel tests passed
+\end{minted}
+These kernels are written for clarity, not speed: production libraries fuse them, run several NTT stages per kernel in shared memory, use Montgomery or Shoup multiplication, and keep data in bit-reversed order (Sections~\ref{sec:ntt-kernels} and~\ref{sec:gpu}).
+
+\section{The Running Example in Cheddar}\label{app:cheddar}
+The listing below maps the running example onto Cheddar's C++ API~\cite{cheddar,cheddar-repo} (\texttt{cheddar-fhe} v1.1). The setup follows the library's own test bench (\texttt{unittest/Testbed.h}): a \texttt{Parameter} is built from the fields of a JSON preset, a \texttt{BootContext} adds bootstrapping, and \texttt{UserInterface} holds the client-side secret and generates the evaluation keys. It is a sketch for orientation: JSON parsing and error handling are omitted, and it has not been compiled.
+\begin{minted}{cpp}
+using word = uint32_t;                                  // 32-bit words
+// --- setup (fields of parameters/bootparam_40.json) -------------------------
+Parameter<word> param(log_degree, std::pow(2.0, log_default_scale),
+                      default_encryption_level, level_config,
+                      main_primes, aux_primes, ter_primes, additional_base);
+param.SetDenseHammingWeight(dense_hamming_weight);
+param.SetSparseHammingWeight(sparse_hamming_weight);
+auto context = BootContext<word>::Create(param,
+    BootParameter(param.max_level_, num_cts_levels, num_stc_levels, mod_coefficients,
+                  log_message_ratio, num_double_angle, initial_K, stc_first));
+UserInterface<word> ui(context);                        // secret key, rlk (client side)
+int lv = default_encryption_level;                      // level of fresh ciphertexts
+ui.PrepareRotationKey(1, lv);  ui.PrepareRotationKey(2, lv);    // gk_1, gk_2
+
+// --- client: encode (ends with an NTT) and encrypt (element-wise) ------------
+Plaintext<word> p1, p2;  Ciphertext<word> c1, c2;
+context->encoder_.Encode(p1, lv, param.GetScale(lv), z1);
+context->encoder_.Encode(p2, lv, param.GetScale(lv), z2);
+ui.Encrypt(c1, p1);  ui.Encrypt(c2, p2);
+
+// --- server ------------------------------------------------------------------
+Ciphertext<word> sum, prod, r, t, t2, mean_raw, mean;
+context->Add(sum, c1, c2);                              // z1 + z2
+context->HMult(prod, c1, c2, ui.GetMultiplicationKey());// tensor, relin + rescale
+context->HRot(r, prod, ui.GetRotationKey(2), 2);        // key switch, then permute
+context->Add(t, prod, r);
+context->HRot(r, t, ui.GetRotationKey(1), 1);
+context->Add(t2, t, r);                                 // every slot = <z1, z2>
+Constant<word> quarter;                                 // one word per limb
+double cs = param.GetScale(lv - 2) * param.GetRescalePrimeProd(lv - 1)
+          / param.GetScale(lv - 1);                     // lands on GetScale(lv - 2)
+context->encoder_.EncodeConstant(quarter, lv - 1, cs, 0.25);
+context->Mult(mean_raw, t2, quarter);
+context->Rescale(mean, mean_raw);                       // not in place
+// when out of levels (after PrepareEvalMod, PrepareEvalSpecialFFT and the
+// rotation keys from AddRequiredRotations):  context->Boot(fresh, mean, ui.GetEvkMap());
+
+// --- client: decrypt (element-wise) and decode (INTT, CRT, FFT) ---------------
+Plaintext<word> out;  ui.Decrypt(out, mean);
+std::vector<Complex> z;  context->encoder_.Decode(z, out);
+\end{minted}
