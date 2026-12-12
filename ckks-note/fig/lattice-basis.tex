@@ -1,0 +1,18 @@
+\begin{tikzpicture}[font=\small]
+  \foreach \origin/\skew/\answer/\shade in {0/0/0/archcolor,8.8/3/-1/errorcolor}{
+    \begin{scope}[shift={(\origin,0)},x=1.08cm,y=1.08cm]
+      \node[above] at (0,1.23) {Basis $(1,0),(\skew,1)$};
+      \begin{scope}[shift={(\answer,0)},xslant=\skew]
+        \draw[fill=\shade!10,draw=\shade] (-0.5,-0.5) rectangle (0.5,0.5);
+      \end{scope}
+      \foreach \i in {-3,...,3} \foreach \j in {-1,0,1}
+        \node[latticepoint] at (\i,\j) {};
+      \draw[flowarrow,toycolor] (0,-1) -- (1,-1);
+      \draw[flowarrow,toycolor] (0,-1) -- (\skew,0);
+      \node[target] at (0.25,0.35) {};
+      \node[right,errorcolor] at (0.86,0.35) {$\mathbf t$};
+      \draw[\shade,very thick] (\answer,0) circle (4pt);
+      \node[below,\shade] at (0,-1.15) {rounding gives $(\answer,0)$};
+    \end{scope}
+  }
+\end{tikzpicture}

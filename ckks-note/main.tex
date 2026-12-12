@@ -7,11 +7,9 @@
 \usepackage{tcolorbox}
 \tcbuselibrary{breakable,skins}
 \usepackage{url}
-\usepackage{hyperref}
 % local builds keep aux files in tmp/ (Makefile defines \mintedoutdir); Overleaf does not
 \ifdefined\mintedoutdir\usepackage[outputdir=\mintedoutdir]{minted}\else\usepackage{minted}\fi
-\usepackage{algorithmic}
-\usepackage{natbib}
+\usepackage[numbers]{natbib}
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{multirow}
@@ -30,18 +28,33 @@
 \usepackage[ruled,vlined,linesnumbered]{algorithm2e}
 \usepackage{amsmath, amssymb, amsfonts}
 
-\definecolor{majorelleblue}{HTML}{111184}
+\definecolor{linkblue}{HTML}{244C79}
 \hypersetup{
+    pdftitle={CKKS Tutorial},
+    pdfauthor={Yang Yang},
+    breaklinks=true,
     colorlinks=true,
-    linkcolor=majorelleblue,
-    urlcolor=majorelleblue,
-    citecolor=majorelleblue
+    linkcolor=linkblue,
+    urlcolor=linkblue,
+    citecolor=linkblue
 }
 \usetikzlibrary{arrows.meta, patterns, decorations.pathreplacing, calc, fit,
-                positioning, backgrounds, shapes.geometric}
+                positioning, backgrounds, shapes.geometric, shapes.misc}
 
-\setminted{fontsize=\footnotesize, frame=lines, framesep=2mm, linenos,
-           numbersep=5pt, breaklines, tabsize=2}
+% Shared print style for the source listings and the Cheddar example.
+\usemintedstyle{xcode}
+\setminted{fontsize=\footnotesize,baselinestretch=1.04,linenos,
+           numbersep=10pt,xleftmargin=2.5em,tabsize=2,breaklines,frame=none}
+\definecolor{codegray}{HTML}{657383}
+\renewcommand{\theFancyVerbLine}{\ttfamily\scriptsize\color{codegray}\arabic{FancyVerbLine}}
+\newenvironment{sourcecode}[2]{%
+  \par\addvspace{6pt}\noindent\begin{minipage}{\linewidth}
+  {\small\texttt{#1}\hfill\textsc{#2}\par}
+  \vspace{2pt}\hrule height .35pt\relax
+  \setlength{\topsep}{4pt}%
+}{%
+  \hrule height .35pt\relax
+  \end{minipage}\par\addvspace{6pt}}
 \captionsetup{font=small, labelfont=bf, skip=4pt}
 % ---- compact layout ---------------------------------------------------------
 \setlength{\parskip}{3pt plus 1pt minus 1pt}
@@ -74,16 +87,17 @@
 
 \makemytitle{CKKS Tutorial}
 \begin{center}
-Yang Yang \\
-Department of Computer Science, University of Virginia\\
-\href{https://elio-yang.github.io/}{https://elio-yang.github.io/} \\
-\href{mailto:yangyang@virginia.edu}{yangyang@virginia.edu}\\
-\textcolor{purple}{\bf $\dagger$ These notes have not been peer reviewed. There may be errors. \\AI tools (Claude Code, Codex) have been used during writing.}
+\textbf{Yang Yang}\\
+Department of Computer Science, University of Virginia\\[2pt]
+\href{https://elio-yang.github.io/}{elio-yang.github.io}\quad
+\href{mailto:yangyang@virginia.edu}{yangyang@virginia.edu}\\[6pt]
+{\small\itshape These notes have not been peer reviewed and may contain errors.\\
+Claude Code and Codex assisted with the writing.}
 \end{center}
 
 \setcounter{secnumdepth}{2}
 \setcounter{tocdepth}{2}
-{\small\tableofcontents}
+{\small\setlength{\parskip}{0pt}\hypersetup{linkcolor=black}\tableofcontents}
 \newpage
 
 \input{tex/intro}
@@ -98,6 +112,7 @@ Department of Computer Science, University of Virginia\\
 \newpage
 \appendix
 \input{tex/appendix}
+\input{tex/noise}
 
 \newpage
 \bibliographystyle{alpha}

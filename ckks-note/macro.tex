@@ -108,22 +108,6 @@
 \newcommand{\Qhat}[1]{\widehat{Q}_{#1}}
 \newcommand{\ntt}[1]{\widehat{#1}}               % NTT-domain value
 
-% boxes ------------------------------------------------------
-% running example (blue), architect's view (green), definitions use \purplebox
-\newcommand{\toybox}[2]{%
-  \begin{tcolorbox}[colframe=blue!60!black, colback=blue!4, breakable,
-    title={\bf Running example: #1}, fonttitle=\small, left=4pt, right=4pt]
-    #2
-  \end{tcolorbox}}
-\newcommand{\archbox}[2]{%
-  \begin{tcolorbox}[colframe=ForestGreen!75!black, colback=ForestGreen!5, breakable,
-    title={\bf Architect's view: #1}, fonttitle=\small, left=4pt, right=4pt]
-    #2
-  \end{tcolorbox}}
-\newcommand{\notebox}[1]{%
-  \begin{tcolorbox}[colframe=gray!60, colback=gray!6, breakable, left=4pt, right=4pt]
-    #1
-  \end{tcolorbox}}
 % \input of generated table bodies inside tabular (primitive input avoids
 % the "Misplaced \noalign" problem of LaTeX's \input before \bottomrule)
 \makeatletter
@@ -131,21 +115,21 @@
 \makeatother
 
 % ------------------------------------------------------------
-% No colour boxes: running examples, architect's notes and rules are
-% indented blocks with a run-in heading (overrides the tcolorbox versions).
-% ------------------------------------------------------------
-\definecolor{toycolor}{HTML}{1F4E9A}
-\definecolor{archcolor}{HTML}{1E7B34}
-\definecolor{rulecolor}{HTML}{8E1F5A}
-\definecolor{domcolor}{HTML}{B35900}
-\newenvironment{indentblock}{\par\vspace{2pt}\begin{adjustwidth}{1.4em}{0em}}{\end{adjustwidth}\par\vspace{2pt}}
-\renewcommand{\toybox}[2]{\begin{indentblock}\textcolor{toycolor}{\textbf{Running example: #1.}}\ #2\end{indentblock}}
-\renewcommand{\archbox}[2]{\begin{indentblock}\textcolor{archcolor}{\textbf{Architect's view: #1.}}\ #2\end{indentblock}}
-\renewcommand{\notebox}[1]{\begin{indentblock}#1\end{indentblock}}
-\newcommand{\rulebox}[2]{\begin{indentblock}\textcolor{rulecolor}{\textbf{#1.}}\ #2\end{indentblock}}
-\newcommand{\domain}{\textcolor{domcolor}{\textbf{Domain.}}}
+% Number worked examples locally. Short headings stay with the first lines.
+\newcounter{workedexample}[section]
+\renewcommand{\theworkedexample}{\thesection.\arabic{workedexample}}
+\newenvironment{aside}[2]{%
+  \par\addvspace{5pt}\Needspace{4\baselineskip}%
+  \noindent\textbf{#1}\quad\textit{#2}\par\nobreak
+  \begin{adjustwidth}{1.35em}{0pt}\setlength{\parskip}{1pt}%
+}{\end{adjustwidth}\par\addvspace{5pt}}
+\newcommand{\workedexample}[2]{%
+  \refstepcounter{workedexample}%
+  \begin{aside}{Example~\theworkedexample}{#1}#2\end{aside}}
+\newcommand{\archnote}[2]{%
+  \begin{aside}{\normalfont\textsc{Architecture}}{#1}#2\end{aside}}
+\newcommand{\domain}{\textbf{Domain.}\xspace}
 
-% ------------------------------------------------------------
 % Important definitions and theorems: plain black frame, no colour.
 % ------------------------------------------------------------
 \tcbset{plainframe/.style={enhanced, breakable, colback=white, colframe=black,
@@ -155,4 +139,24 @@
 \tcolorboxenvironment{theorem}{plainframe}
 \tcolorboxenvironment{fact}{plainframe}
 \tcolorboxenvironment{lemma}{plainframe}
-\renewcommand{\rulebox}[2]{\begin{tcolorbox}[plainframe]\textbf{#1.}\ #2\end{tcolorbox}}
+\newcommand{\rulebox}[2]{\begin{tcolorbox}[plainframe]\textbf{#1.}\ #2\end{tcolorbox}}
+
+% Keep a short kernel and its line numbers on the same page.
+\newcommand{\kernelcode}[1]{%
+  \begin{sourcecode}{code/kernels/#1.cuh}{CUDA}
+  \inputminted{cuda}{code/kernels/#1.cuh}
+  \end{sourcecode}}
+
+% Shared visual conventions for the vector figures in fig/.
+\definecolor{toycolor}{HTML}{1F4E9A}
+\definecolor{archcolor}{HTML}{1E7039}
+\definecolor{domcolor}{HTML}{A14E00}
+\definecolor{errorcolor}{HTML}{A32943}
+\tikzset{
+  flowarrow/.style={-{Stealth[length=2mm]},semithick,black!75},
+  stage/.style={draw=black!55,minimum height=1.1cm,
+    font=\small,align=center,inner sep=3pt},
+  gridcell/.style={draw=black!40,minimum size=0.5cm,inner sep=0pt},
+  latticepoint/.style={fill=black!60,circle,inner sep=1.35pt},
+  target/.style={draw=errorcolor,very thick,cross out,minimum size=5pt,inner sep=0pt}
+}

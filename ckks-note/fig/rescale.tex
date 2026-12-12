@@ -1,0 +1,19 @@
+% All three marks are on a log2 axis. B is the observed error of Appendix D.
+\begin{tikzpicture}[x=.265cm,y=1cm,font=\footnotesize]
+  \foreach \x in {0,10,20,30,40,46}{
+    \draw[black!15] (\x,-.25) -- (\x,2.26);
+    \node[below] at (\x,-.28) {$\x$};}
+  \node[anchor=west] at (48,-.54) {bits};
+  \foreach \y/\label/\bits/\scale/\err in {
+      2/{Fresh $z_1$}/\toyzoneModulusBits/\toyzoneScaleBits/\toyzoneErrorBits,
+      1/Relinearized/\toyrelinModulusBits/\toyrelinScaleBits/\toyrelinErrorBits,
+      0/Rescaled/\toymulModulusBits/\toymulScaleBits/\toymulErrorBits}{
+    \node[left] at (-.9,\y) {\textbf{\label}};
+    \fill[toycolor!10] (0,\y-.15) rectangle (\bits,\y+.15);
+    \draw[toycolor,very thick] (\bits,\y-.2) -- (\bits,\y+.2);
+    \fill[errorcolor] (\err,\y) circle (2.9pt);
+    \draw[archcolor,very thick] (\scale,\y-.22) -- (\scale,\y+.22);}
+  \fill[errorcolor] (0,2.85) circle (2.9pt) node[right=3pt] {$\log_2 B$ (coefficient error)};
+  \draw[archcolor,very thick] (20,2.68) -- (20,3.02) node[midway,right=3pt] {$\log_2\Delta$ (scale)};
+  \draw[toycolor,very thick] (35,2.68) -- (35,3.02) node[midway,right=3pt] {$\log_2 Q_\ell$ (modulus)};
+\end{tikzpicture}

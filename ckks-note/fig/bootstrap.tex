@@ -1,0 +1,15 @@
+\begin{tikzpicture}[font=\footnotesize]
+  \foreach \x/\name/\desc/\stagecolor/\val/\levels in {
+    0/ModRaise/{Lift each component\\to a larger modulus}/errorcolor/{t_4=65538}/{0\to28},
+    4.32/CoeffToSlot/{Expose the individual\\coefficients in slots}/domcolor/{1+1/65537}/{28\to24},
+    8.64/EvalMod/{Remove the integer\\in each real channel}/toycolor/{\approx 1/65537}/{24\to16},
+    12.96/SlotToCoeff/{Recombine channels\\and restore packing}/archcolor/{m'_4\approx0.9998}/{16\to13}}{
+      \node[stage,minimum width=3.77cm,minimum height=1.65cm,draw=none] at (\x,0)
+         {\textcolor{\stagecolor}{\textbf{\name}}\\[3pt]\footnotesize\desc};
+      \node at (\x,-1.33) {$\val$};
+      \node at (\x,-2.03) {$\levels$};}
+  \foreach \x in {0,4.32,8.64} \draw[flowarrow] (\x+1.91,0) -- (\x+2.41,0);
+  \draw[black!25] (-2,-1.68) -- (14.96,-1.68);
+  \node[anchor=east,font=\footnotesize\bfseries] at (-1.38,-1.33) {Toy};
+  \node[anchor=east,font=\footnotesize\bfseries] at (-1.12,-2.03) {Level};
+\end{tikzpicture}

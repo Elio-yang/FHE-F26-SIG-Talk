@@ -1,0 +1,16 @@
+\begin{tikzpicture}[font=\footnotesize]
+  \foreach \lvl/\x/\name/\scale in {
+    3/0/{Fresh inputs}/1024,2/4.45/{Product}/\toymulscale,
+    1/8.9/{Mean}/\toymeanscale,0/13.35/{Normalized}/\toylvlzeroscale}{
+    \node[above,font=\small\bfseries] at (\x,.57) {\name};
+    \foreach \i in {0,...,3}{
+      \ifnum\i>\lvl
+        \draw[dashed,gray!55] (\x-1.5+.76*\i,0) rectangle ++(.70,.58);
+      \else
+        \draw[draw=toycolor!70,fill=toycolor!10] (\x-1.5+.76*\i,0) rectangle ++(.70,.58)
+           node[midway] {$q_\i$};
+      \fi}
+    \node[below] at (\x,-.05) {level $\lvl$, $\Delta=\scale$};}
+  \foreach \x/\q in {0/3,4.45/2,8.9/1}
+    \draw[flowarrow] (\x+1.62,.29) -- node[above,domcolor] {$\div q_\q$} (\x+2.83,.29);
+\end{tikzpicture}

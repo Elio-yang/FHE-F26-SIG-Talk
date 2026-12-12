@@ -1,0 +1,31 @@
+\begin{tikzpicture}[x=2.87cm,y=.62cm,font=\small]
+  % The upper and lower inputs feed both outputs. Highlight only the first pair.
+  \foreach \stage/\t in {0/4,1/2,2/1}{
+    \node at (\stage+.5,.9) {stride $\t$};
+    \foreach \k in {0,1,2,3}{
+      \pgfmathtruncatemacro{\j}{2*\t*floor(\k/\t)+mod(\k,\t)}
+      \pgfmathtruncatemacro{\lowerindex}{\j+\t}
+      \foreach \i in {\j,\lowerindex}{
+        \draw[black!35] (\stage,-\i) -- (\stage+1,-\j);
+        \draw[black!35] (\stage,-\i) -- (\stage+1,-\j-\t);
+      }
+    }
+  }
+  \foreach \j in {0,4}{
+    \draw[toycolor,very thick] (0,0) -- (1,-\j);
+    \draw[errorcolor,very thick,dashed] (0,-4) -- (1,-\j);}
+  \foreach \s in {0,1,2,3} \foreach \r in {0,...,7} \fill (\s,-\r) circle (1.7pt);
+  \foreach \r/\k in {0/0,1/4,2/2,3/6,4/1,5/5,6/3,7/7}{
+    \node[left] at (0,-\r) {$a_{\r}$};
+    \node[right] at (3,-\r) {$\ntt{a}_{\k}$};}
+  \node[anchor=west,align=left] at (3.55,-3.2)
+    {\textbf{First pair}\\[3pt]
+     \textcolor{toycolor}{Solid $u=a_0$}\\
+     \textcolor{errorcolor}{Dashed $v=a_4$}\\
+     Twiddle $w=\psi^4$\\[4pt]
+     Row 0 receives $u+wv$.\\
+     Row 4 receives $u-wv$.\\[6pt]
+     \textbf{Output positions}\\[2pt]
+     $1=(001)_2\mapsto(100)_2=4$\\
+     Position 1 stores $\ntt a_4$.};
+\end{tikzpicture}

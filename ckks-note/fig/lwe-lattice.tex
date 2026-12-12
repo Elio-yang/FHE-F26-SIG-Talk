@@ -1,0 +1,22 @@
+\begin{tikzpicture}[font=\small,>=Stealth]
+  \begin{scope}[x=.82cm,y=.82cm]
+    \fill[toycolor!8] (2,4) circle[radius=.9168cm];
+    \draw[dashed,toycolor] (2,4) circle[radius=.9168cm];
+    \draw[->,gray] (-.4,0) -- (6.6,0);
+    \draw[->,gray] (0,-.4) -- (0,5.6);
+    \foreach \i in {0,...,6} \node[below, font=\footnotesize] at (\i,-.04) {$\i$};
+    \foreach \i in {1,...,5} \node[left, font=\footnotesize] at (-.04,\i) {$\i$};
+    \foreach \i/\j in {0/0,0/5,1/2,2/4,3/1,4/3,5/0,5/5,6/2}
+      \node[latticepoint] at (\i,\j) {};
+    \draw[->,errorcolor,very thick] (2,4) -- (3,4) node[right] {$\mathbf b$};
+    \fill[toycolor] (2,4) circle (2.3pt) node[below=2pt] {$A s$};
+    \node[above,errorcolor] at (2.5,4) {$\mathbf e$};
+  \end{scope}
+  \node[anchor=west,align=left] at (6.2,2.1) {
+    \textbf{A two-dimensional example}\\[3pt]
+    $q=5,\quad A=(1,2)^T,\quad s=2$\\
+    $A s=(2,4)^T,\qquad \mathbf b=(3,4)^T$\\[3pt]
+    Distance to a nearest neighbor $=\sqrt5$\\
+    Decoding radius $=\sqrt5/2\approx1.118$\\
+    Error length $=1$};
+\end{tikzpicture}

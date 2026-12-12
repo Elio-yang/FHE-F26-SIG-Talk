@@ -1,0 +1,15 @@
+\begin{tikzpicture}[node distance=1.2cm and 2.1cm,
+    box/.style={draw=black!55, minimum width=3.4cm, minimum height=0.85cm, align=center, font=\small},
+    arrow/.style={->, thick}]
+\node[box] (z) {Message\\ $z\in\mathbb{C}^{N/2}$};
+\node[box, right=of z] (p) {Plaintext\\ $p\in\mathcal{R}$};
+\node[box, right=of p] (c) {Ciphertext\\ $\ct=(c_0,c_1)\in\Rq{Q_L}^2$};
+\node[box, below=of z] (zp) {Message\\ $z'\approx f(z)$};
+\node[box, below=of p] (pp) {Decrypted polynomial\\ $p'=\Dec_s(\ct')$};
+\node[box, below=of c] (cp) {Ciphertext\\ $\ct'\in\Rq{Q_\ell}^2$};
+\draw[arrow] (z) -- node[above] {$\Encode_{\Delta}$} (p);
+\draw[arrow] (p) -- node[above] {$\Enc$} (c);
+\draw[arrow] (c) -- node[right] {$\Eval_f$ (server)} (cp);
+\draw[arrow] (cp) -- node[below] {$\Dec_s$} (pp);
+\draw[arrow] (pp) -- node[below] {$\Decode_{\Delta'}$} (zp);
+\end{tikzpicture}

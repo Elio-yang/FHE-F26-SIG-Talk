@@ -1,0 +1,56 @@
+\begin{tikzpicture}[font=\footnotesize,>=Stealth]
+  \def\R{1.75}
+  % ---------------- (a) Euler's formula
+  \begin{scope}
+    \draw[->,gray] (-2.2,0) -- (2.35,0) node[right] {Re};
+    \draw[->,gray] (0,-2.2) -- (0,2.35) node[above] {Im};
+    \draw[thick] (0,0) circle (\R);
+    \coordinate (P) at (50:\R); \coordinate (Pc) at (-50:\R);
+    \draw[dashed,gray] (P) -- (P |- 0,0);
+    \draw[dashed,gray] (P) -- (0,0 |- P);
+    \node[below,font=\footnotesize] at (P |- 0,0) {$\cos\theta$};
+    \node[left,font=\footnotesize] at (0,0 |- P) {$\sin\theta$};
+    \draw[thick,toycolor,->] (0,0) -- (P);
+    \draw[red!70!black,dashed,->] (0,0) -- (Pc);
+    \draw (0.55,0) arc (0:50:0.55); \node at (25:0.85) {$\theta$};
+    \fill[toycolor] (P) circle (2.2pt);
+    \node[above right,toycolor] at (P) {$e^{i\theta}$};
+    \draw[red!70!black,fill=white,thick] (Pc) circle (2.2pt);
+    \node[below right,red!70!black] at (Pc) {$e^{-i\theta}=\overline{e^{i\theta}}$};
+    \node[below right,font=\footnotesize] at (\R,0) {$1$};
+    \node[above left,font=\footnotesize] at (0,\R) {$i$};
+    \node[anchor=south,font=\small] at (0.05,2.6) {\textbf{(a)} $e^{i\theta}=\cos\theta+i\sin\theta$};
+  \end{scope}
+  % ---------------- (b) 8th roots of unity, roots of X^4 +- 1
+  \begin{scope}[shift={(6.3,0)}]
+    \draw[->,gray!55] (-2.2,0) -- (2.35,0);
+    \draw[->,gray!55] (0,-2.2) -- (0,2.35);
+    \draw[thick] (0,0) circle (\R);
+    \draw[dashed,red!60] (45:\R) -- (-45:\R);
+    \draw[dashed,red!60] (135:\R) -- (225:\R);
+    \foreach \k/\l in {0/1,2/i,4/-1,6/-i} {
+      \draw[gray,fill=white,thick] (\k*45:\R) circle (2.2pt);
+      \node[black!80,fill=white,inner sep=1pt] at (\k*45:\R+0.38) {$\l$};}
+    \foreach \k in {1,3,5,7} {
+      \fill[errorcolor] (\k*45:\R) circle (2.4pt);
+      \node[errorcolor] at (\k*45:\R+0.42) {$\zeta^{\k}$};}
+    \node[anchor=south,font=\small] at (0,2.6) {\textbf{(b)} $\zeta=e^{i\pi/4}$, $N=4$};
+  \end{scope}
+  % ---------------- (c) running example N=8: slots and x -> x^5
+  \begin{scope}[shift={(12.6,0)}]
+    \draw[->,gray!55] (-2.2,0) -- (2.35,0);
+    \draw[->,gray!55] (0,-2.2) -- (0,2.35);
+    \draw[thick] (0,0) circle (\R);
+    \foreach \k in {0,2,...,14} \fill[gray!60] (\k*22.5:\R) circle (1.3pt);
+    \foreach \k/\j in {15/0,11/1,7/2,3/3} {
+      \draw[orange!85!black,fill=orange!35,thick] (\k*22.5:\R) circle (2.2pt);
+      \node[domcolor,font=\footnotesize] at (\k*22.5:\R+0.4) {$\overline{\rho_{\j}}$};}
+    \foreach \k/\j in {1/0,5/1,9/2,13/3} {
+      \fill[toycolor] (\k*22.5:\R) circle (2.6pt);
+      \node[toycolor] at (\k*22.5:\R+0.42) {$\rho_{\j}$};}
+    \foreach \a/\b in {22.5/112.5,112.5/202.5,202.5/292.5,292.5/382.5}
+      \draw[->,blue!60,thick,shorten >=3pt,shorten <=3pt] (\a:\R*0.86) arc (\a:\b:\R*0.86);
+    \node[blue!60!black,align=center,fill=white,font=\footnotesize] at (0,0) {$x\mapsto x^5$\\(rotate by 1)};
+    \node[anchor=south,font=\small] at (0,2.6) {\textbf{(c)} slots for $N=8$};
+  \end{scope}
+\end{tikzpicture}

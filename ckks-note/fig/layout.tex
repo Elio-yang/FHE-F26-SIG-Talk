@@ -1,0 +1,31 @@
+\begin{tikzpicture}[font=\footnotesize,>=Stealth,x=1cm,y=1cm]
+  \def\c{0.46}
+  % one polynomial grid: #1 = x shift, #2 = title, #3 = fill
+  \newcommand{\polygrid}[3]{%
+    \begin{scope}[shift={(#1,0)}]
+      \foreach \i in {0,...,3} \foreach \j in {0,...,9} \draw[gray!60,fill=#3] (\j*\c,-\i*\c) rectangle ++(\c,-\c);
+      \foreach \i in {0,1} \foreach \j in {0,...,9} \draw[gray!60,dashed,fill=gray!8] (\j*\c,-4.25*\c-\i*\c) rectangle ++(\c,-\c);
+      \foreach \i/\l in {0/q_0,1/q_1,2/\vdots,3/q_\ell} \node[anchor=east,font=\footnotesize] at (-0.05,-\i*\c-0.23) {$\l$};
+      \foreach \i/\l in {0/p_0,1/p_{K-1}} \node[anchor=east,font=\footnotesize,gray!60!black] at (-0.05,-4.25*\c-\i*\c-0.23) {$\l$};
+      \node[font=\small\bfseries] at (2.3,0.45) {#2};
+      \node[font=\footnotesize] at (0.23,0.12) {0}; \node[font=\footnotesize] at (9*\c+0.23,0.12) {$N{-}1$};
+    \end{scope}}
+  \polygrid{0}{$c_0$ (\texttt{bx})}{toycolor!9}
+  \polygrid{5.6}{$c_1$ (\texttt{ax})}{toycolor!9}
+  \draw[decorate,decoration={brace,amplitude=4pt}] (10.35,0) -- (10.35,-4*\c) node[midway,right=5pt,align=left,font=\footnotesize] {$\ell+1$ limbs\\at level $\ell$};
+  \draw[decorate,decoration={brace,amplitude=4pt}] (10.35,-4.25*\c) -- (10.35,-6.25*\c) node[midway,right=5pt,align=left,font=\footnotesize,gray!50!black] {$K$ special-prime limbs,\\only during key switching};
+  % highlight one limb and one word
+  \draw[very thick,domcolor] (0,-1*\c) rectangle ++(10*\c,-\c);
+  \fill[errorcolor!80] (3*\c,-1*\c) rectangle ++(\c,-\c);
+  % ---- linear memory of c0 (limb-major)
+  \begin{scope}[shift={(0,-4.3)}]
+    \node[anchor=west,font=\small\bfseries] at (4.3,0.5) {memory of $c_0$ (limb-major)};
+    \foreach \x/\l/\f in {0/q_0/toycolor!9, 2.1/q_1/orange!25, 4.2/\cdots/toycolor!9, 6.3/q_\ell/toycolor!9, 8.4/p_0\cdots p_{K-1}/gray!8}
+      \draw[fill=\f] (\x,0) rectangle ++(2.1,-0.55) node[midway] {$\l$};
+    \foreach \x/\l in {0/0, 2.1/N, 4.2/2N, 6.3/\ell N, 8.4/(\ell{+}1)N} \node[below,font=\footnotesize] at (\x,-0.55) {$\l$};
+    \draw[flowarrow,errorcolor,thick,preaction={draw=white,line width=2.8pt}]
+      (1.61,3.42) -- (1.61,1.23) to[out=-90,in=90] (2.78,0.02);
+    \fill[errorcolor!80] (2.1+0.62,0) rectangle ++(0.12,-0.55);
+    \node[anchor=west,align=left,font=\footnotesize] at (10.75,-0.25) {$c_1$ has its own buffer.\\Word $(i,j)$ in either grid\\is at offset $iN+j$};
+  \end{scope}
+\end{tikzpicture}

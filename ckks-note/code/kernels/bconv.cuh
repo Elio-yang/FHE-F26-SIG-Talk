@@ -9,10 +9,12 @@ __global__ void bconv_kernel(const uint32_t* in, uint32_t* out,
                              int N) {
   int i = blockIdx.x * blockDim.x + threadIdx.x;   // one coefficient (a column)
   if (i >= N) return;
+  static_assert(R > 0 && R <= 256, "check the lazy accumulation bound");
+  // Scale the source residues for coefficient i, then reuse them for every target.
   uint32_t col[R];
-  for (int l = 0; l < R; ++l)                      // step 1: read ALL limbs of
-    col[l] = mul_mod(in[(size_t)l * N + i], qhat_inv[l], q[l], mu_q[l]);  // coeff i
-  for (int j = 0; j < T; ++j) {                    // step 2: (t x r) * (r x 1)
+  for (int l = 0; l < R; ++l)
+    col[l] = mul_mod(in[(size_t)l * N + i], qhat_inv[l], q[l], mu_q[l]);
+  for (int j = 0; j < T; ++j) {                  // one table row per target prime
     uint64_t acc = 0;
     for (int l = 0; l < R; ++l)
       acc += (uint64_t)col[l] * table[j * R + l];  // lazy accumulation

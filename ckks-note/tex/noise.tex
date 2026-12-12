@@ -1,0 +1,125 @@
+\clearpage
+\section{Noise, Precision and the Running Example}\label{app:noise}
+
+\subsection{Regev-style LWE encryption and the rounding margin}\label{app:lwe-noise}
+Use the two schemes of Section~\ref{sec:lwe-enc}, with message $\mu\in\{0,\ldots,t-1\}$ and $m$ public samples. In both schemes the secret cancels the linear term, leaving
+\[
+ v\equiv\Delta\mu+\nu\pmod q,\qquad
+ \Delta=\lfloor q/t\rfloor,\qquad \delta=q/t-\Delta.
+\]
+The decoder rounds $tv/q$ to the nearest integer and reduces modulo $t$. Its ideal center for $\mu$ is $q\mu/t$, whereas the encoder starts at $\Delta\mu$. The offset between them matters when $t$ does not divide $q$. For some integer $k$,
+\[
+ \frac{tv}{q}=\mu-kt+\frac{t}{q}\underbrace{(\nu-\delta\mu)}_{\text{displacement in units of }v}.
+\]
+The term $-kt$ disappears modulo $t$. A displacement of magnitude less than $R=q/(2t)$ stays strictly inside the rounding interval. Equality is a tie. Thus $R-|\nu-\delta\mu|$ is the remaining margin on this lift. A sufficient noise budget valid for every message is $|\nu|<T=R-(t-1)\delta$.
+
+\textbf{Secret key.} Subtracting $\langle\mathbf a,\mathbf s\rangle$ from $b$ leaves exactly one error $\nu=e$. If $|e|\le B_e<T$, every message decodes correctly. For a centered error with variance $\sigma_e^2$, the standard deviation of $\nu$ is $\sigma_e$ regardless of the dimension $n$.
+
+\textbf{Public key.} Write $S=\{i:r_i=1\}$ and $w=|S|$. The same subtraction now cancels a sum of public equations,
+\[
+ c_2-\langle\mathbf c_1,\mathbf s\rangle
+ \equiv\Delta\mu+\underbrace{\sum_{i\in S}e_i+e'}_{\nu}\pmod q.
+\]
+This is the subset-sum construction of Regev~\cite{lwe-regev05} with the additional fresh error $e'$ used in these notes. If every error is bounded by $B_e$, then $|\nu|\le(w+1)B_e\le(m+1)B_e$. For fixed $S$ independent of the errors, averaging over fresh keys and encryptions with independent centered errors of variance $\sigma_e^2$ gives
+\[
+ \operatorname{Var}(\nu\mid S)=(w+1)\sigma_e^2.
+\]
+With independent fair selector bits, $\mathbb E[w]=m/2$, so the unconditional variance is $(m/2+1)\sigma_e^2$. When reusing one key pair, condition instead on its fixed errors. With fresh fair selector bits, the mean is $\frac12\sum_i e_i$ and the variance is $\frac14\sum_i e_i^2+\sigma_e^2$.
+
+\workedexample{Distance to a decoding boundary}{%
+Here $q=\lweq$, $t=\lwet$, $\Delta=\lweDelta$, $\delta=1/4$, $R=\lwebound$ and $T=11.375$. In the public-key example $\mathbf r=\lwer$ selects errors $0$ and $-1$. Adding $e'=-1$ gives $\nu=-2$. The decoder sees $v=46$, which is $2.5$ below the ideal center $48.5$. The boundary between messages 2 and 3 lies halfway between their centers.
+\begin{center}
+\input{fig/lwe-margin}
+\end{center}
+\begin{center}\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Example & $\mu$ & $\nu$ & $v$ & $\nu-\delta\mu$ & Margin \\ \midrule
+\inputtab{gen/tab-lwe-noise.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+The sum wraps once in $\mathbb Z_4$. Its error is $1+0-(97\bmod4)=0$, since $4\Delta=96\equiv-1\pmod{97}$. For a boundary check, keep $\mu=3$. Error $-11$ gives $v=61$ and decodes to 3, while $-12$ gives $v=60$ and decodes to 2.}
+
+\textbf{Failure probability.} For $T>0$, failure implies $|\nu|\ge T$. For centered $\nu$, Chebyshev gives the conservative bound $\Pr[\text{failure}]\le\operatorname{Var}(\nu)/T^2$. A standard deviation alone is no guarantee of correct rounding. With the toy's ternary errors even the public-key worst case is $5<11.375$, so rounding always succeeds for a fresh ciphertext.
+
+\clearpage
+\subsection{CKKS coefficient error and slot precision}
+Two checks matter for CKKS. Can the client recover the intended signed coefficients modulo $Q_\ell$? How far are the resulting complex slots from the ideal answer? A ciphertext can pass the first check and still have too few useful digits.
+
+Let $z$ be the exact slot vector at the current step and $\Delta$ its current scale. Write
+\[
+  p^*=\sigma^{-1}(\Delta z_{\rm full}),\qquad
+  v=p^*+\eta,\qquad
+  B=\|\eta\|_\infty,\qquad
+  E=\max_{j<n}|\Decode(v;\Delta)_j-z_j|,\quad n=N/2 .
+\]
+Here $p^*$ is a real coefficient vector before rounding. The integer polynomial $v$ is the intended noisy decryption before reduction, so $v\equiv c_0+c_1s\pmod{Q_\ell}$. We use ordinary coefficient norms on these lifts. For a tensor, include $c_2s^2$ in the decryption.
+
+\rulebox{Two checks in different units}{%
+A sufficient condition for no coefficient wrap is $\|p^*\|_\infty+B<Q_\ell/2$. Under this condition the centered decryption equals $v$, and
+\[
+ E=\frac{\max_{j<n}|\eta(\rho_j)|}{\Delta}
+ \le \frac{\|\eta\|_1}{\Delta}
+ \le \frac{NB}{\Delta}.
+\]
+Every root has magnitude one, so this bound simply adds absolute coefficient errors. The actual terms can cancel. Use the first check before interpreting a small centered residue as evidence of correctness.}
+
+\textbf{Fresh ciphertext.} Write $p=\round{p^*}=p^*+\delta$ with $\|\delta\|_\infty\le1/2$. Substituting $b=-as+e$ from the public key gives
+\[
+ \eta=\underbrace{\delta}_{\text{encoding}}+
+       \underbrace{eu+e_0+e_1s}_{\text{encryption}}.
+\]
+If $s,u$ are ternary with weights $h_s,h_u$ and each error polynomial is bounded by $B_e$ coefficient-wise, then
+$B\le1/2+(h_u+1+h_s)B_e$. Each output coefficient of $e_1s$ adds $h_s$ signed errors. For the toy, $h_s=\toysHW$, $h_u\le8$ and $B_e=1$, giving $B\le16.5$ and $E\le132/1024$. Table~\ref{tab:noise} shows the much smaller observed errors.
+
+\textbf{Typical size under an explicit model.} Condition on $s,u$ and suppose the coefficients of $e,e_0,e_1$ are mutually independent, centered and have variance $\sigma_e^2$. A single encryption-noise coefficient then has variance $(h_u+1+h_s)\sigma_e^2$. This is a variance for one coefficient. Other coefficients share randomness. Reusing a key or adding a rotation of the same ciphertext also creates correlations. A discrete Gaussian has unbounded support, so a finite $B_e$ requires a tail bound and a failure probability. For statistical estimates across circuits see~\cite{noise-estimates}.
+
+\subsection{Following the error through arithmetic}
+Assume the relevant lifts fit at each step. If the decoded inputs are $z_i+\epsilon_i$ with $\|z_i\|_\infty=M_i$ and $\|\epsilon_i\|_\infty=E_i$, then
+\[
+ E_{+}\le E_1+E_2,\qquad
+ E_{\rm tensor}\le M_1 E_2+M_2 E_1+E_1 E_2 .
+\]
+Addition needs aligned scales. For multiplication, expand $(z_1+\epsilon_1)\odot(z_2+\epsilon_2)$ and subtract $z_1\odot z_2$. For example, the two fresh input errors in Table~\ref{tab:noise} predict $E_{\rm tensor}\le 4(0.016409)+8(0.016661)+0.016661(0.016409)<0.200$. The cross term $\epsilon_1\odot\epsilon_2$ remains even for zero messages. The same formula covers plaintext multiplication, with only encoding error on the plaintext side. A rotation permutes the existing slot errors and then adds key-switch error.
+
+\clearpage
+\textbf{Key switching.} In Algorithm~\ref{alg:ks} let $r_0,r_1$ be the integer lifts computed by fast BConv from the $K$ special limbs. Each coefficient is in $[0,KP)$. Since $k_t=(\mathit{acc}_t-r_t)/P$ modulo $Q_\ell$, the extra decryption error is
+\[
+ \eta_{\rm ks}=\frac{\sum_j\tilde d_j e_j-r_0-r_1s}{P},
+ \qquad k_0+k_1s\equiv ds'+\eta_{\rm ks}\pmod{Q_\ell}.
+\]
+The numerator is divisible by $P$ because each $r_t$ matches its accumulator modulo $P$. For active digit $j$, $0\le (\tilde d_j)_k<|\mathcal D_j|D_j$. Using the negacyclic product bound gives the conservative estimate
+\[
+ \|\eta_{\rm ks}\|_\infty
+ \le \frac{N B_e}{P}\sum_j |\mathcal D_j|D_j+K(1+h_s).
+\]
+This explains why choosing $P$ at least as large as the largest digit helps. The ModUp slack multiplies a key error. The ModDown lifts contribute the last term. In our relinearization the actual maximum coefficient change is $\toyksmaxerr$, so the change in any slot is at most $N\cdot\toyksmaxerr/2^{20}\approx0.0000534$. Its measured maximum is $\toykschange$.
+
+\textbf{Rescaling.} For $q=q_\ell$ let $r_t=\cent{c_t}{q}$ now denote the centered last limb. Subtracting these remainders before division gives, on compatible lifts,
+\[
+ \Delta'=\Delta/q,\qquad
+ \eta'=\eta/q-(r_0+r_1s)/q,\qquad
+ B'\le B/q+(1+h_s)/2,\qquad E'\le E+\frac{N(1+h_s)}{2\Delta'} .
+\]
+The old error and scale shrink together. Only the rounding term is new. In the table, rescaling reduces $B$ from about $55{,}675$ to $56$, yet $E$ increases slightly.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Measured errors for seed 2026. $B$ is in coefficient units and $E$ includes both real and imaginary error. The last column measures absolute precision at the current output magnitude.}
+\label{tab:noise}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Step & Scale $\Delta$ & $B$ & $E$ & $-\log_2 E$ (bits) \\ \midrule
+\inputtab{gen/tab-noise.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Reading the last two rows.} The normalized target is $17.5/32$. Multiplying by $1/32$ also shrinks the incoming absolute error. Restoring the original units multiplies that error by $32$. The last row uses fractional recovered coefficients in the clear, with the same target. These measurements describe one run and do not bound other inputs.
+
+\textbf{Bootstrap approximation.} Write $y=I+\varepsilon$, $\varepsilon=m_j/q_0$, and let $\delta_p$ bound the polynomial's deviation from the scaled sine on the input neighborhoods. By periodicity and the cubic sine remainder, the additional error for coefficient $j$ in the clear model is bounded by
+\[
+ q_0\left(\delta_p+\frac{(2\pi)^2}{6}|\varepsilon|^3\right).
+\]
+For the eight inputs, the largest observed polynomial-to-sine difference in coefficient units is $\toypolyerror$. The maximum slot change from the normalized input is $\toybootchange$. Encrypted execution also requires bounds for the linear transforms, evaluation arithmetic and any overflow outside the approximation range.

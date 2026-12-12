@@ -1,0 +1,27 @@
+\begin{tikzpicture}[font=\small]
+  \node at (1.35,1.1) {\textbf{Weights} $T$};
+  \node at (6,1.1) {\textbf{Scaled rows} $Y$};
+  \node at (11.7,1.1) {\textbf{New residues}};
+  \foreach \j/\q/\v in {0/3/1,1/5/3,2/7/2}{
+    \node[font=\footnotesize] at (1.35*\j,.55) {$q_\j=\q$};
+    \node[left] at (4.5,-.6*\j) {$q_\j$};
+    \foreach \i in {0,...,5}
+      \node[gridcell,fill=toycolor!8] at (4.95+.54*\i,-.6*\j) {};
+    \node[gridcell,fill=errorcolor!15,draw=errorcolor] at (6.03,-.6*\j) {$\v$};}
+  \node at (6.03,.53) {$k$};
+  \foreach \j/\vals/\p/\total/\v in {0/{2,10,4}/11/40/7,1/{9,8,2}/13/37/11}{
+    \foreach \w [count=\i from 0] in \vals
+      \node[gridcell,minimum width=1.30cm,fill=domcolor!12] at (1.35*\i,-.6*\j) {$\w$};
+    \node[left] at (-.68,-.6*\j) {$\bmod\ \p$};
+    \foreach \i in {0,...,5}
+      \node[gridcell,fill=archcolor!10] at (9.55+.54*\i,-.6*\j) {};
+    \node[gridcell,fill=errorcolor!15,draw=errorcolor] at (10.63,-.6*\j) {$\v$};
+    \node[right] at (12.64,-.6*\j) {$=\total\bmod\p$};
+  }
+  \node at (10.63,.53) {$k$};
+  \node at (3.68,-.3) {\large$\times$};
+  \node at (8.55,-.3) {\large$=$};
+  \node at (1.35,-1.85) {$T_{ji}=(Q/q_i)\bmod p_j$};
+  \node at (6,-1.85) {$y_{ik}=x_{ik}\Qhat{i}^{-1}\bmod q_i$};
+  \node at (11.75,-1.85) {$128\equiv23\pmod{105}$};
+\end{tikzpicture}

@@ -3,57 +3,32 @@
 After the last rescale a ciphertext lives modulo $q_0$ alone: no prime is left for rescaling, so a deeper computation needs a way to refill the levels. The server cannot decrypt and re-encrypt (it does not have $s$). Bootstrapping~\cite{ckks-boot} instead evaluates the decryption \emph{homomorphically} and returns an encryption of (approximately) the same message at a high level. It is the most expensive CKKS operation by far, and the one that dominates encrypted ML inference: BERT-Base needs 997 bootstraps and a Llama3-8B prefill 5{,}890~\cite{cerium}.
 
 \subsection{What bootstrapping has to compute}
-Decryption of a level-0 ciphertext is $m=\cent{c_0+c_1s}{q_0}$: an inner product followed by a reduction modulo $q_0$. The inner product is linear, so it can be evaluated homomorphically \emph{for free}: just reinterpret $(c_0,c_1)$ modulo a larger modulus (ModRaise). What remains is the reduction modulo $q_0$, which is not a polynomial, acts on \emph{coefficients} while homomorphic operations act on \emph{slots}, and must be approximated. Bootstrapping is the composition of these three ideas.
+\textbf{Why adding primes is insufficient.} Suppose a decryption gives $18$ before reduction modulo $17$. The intended coefficient is $1$. After lifting the two ciphertext components to a larger modulus, their sum under the secret can still be $18$. The new modulus makes room for more operations, but it also exposes the $17$ that decryption used to discard. The server must remove that multiple while keeping the result encrypted.
+
+In general $m=\cent{c_0+c_1s}{q_0}$. Lifting the two components gives a ciphertext whose decryption is $t=m+q_0I$. We want the displacement from the nearest integer in $t_j/q_0$ for each coefficient $j$. Ordinary CKKS multiplication acts independently on slots, each of which combines many coefficients. CoeffToSlot isolates the coefficients so a single polynomial can process them in parallel. SlotToCoeff then restores the original packing.
 
 \begin{definition}[Bootstrapping]
-Let $\ct\in\Rq{q_0}^2$ decrypt to $m=\cent{c_0+c_1s}{q_0}$ with $\|m\|_\infty\le\epsilon q_0$ for a small $\epsilon$. A bootstrapping procedure outputs $\ct'\in\Rq{Q_{\ell'}}^2$ at a level $\ell'\gg0$ that encrypts the same \emph{message}, $\Decode(\Dec_s(\ct');\Delta')\approx\Decode(m;\Delta)$, using only public evaluation keys (the integer plaintext equals $m$ only if the output scale $\Delta'$ equals $\Delta$):
+Let $\ct\in\Rq{q_0}^2$ decrypt to $m=\cent{c_0+c_1s}{q_0}$ with $\|m\|_\infty\le\epsilon q_0$ for a small $\epsilon$. A bootstrapping procedure outputs $\ct'\in\Rq{Q_{\ell_{\rm out}}}^2$ at a level $\ell_{\rm out}>0$ that encrypts the same \emph{message}, $\Decode(\Dec_s(\ct');\Delta')\approx\Decode(m;\Delta)$, using public evaluation keys. In the order used here,
 \[
-\Boot=\StC\circ\EvalMod\circ\CtS\circ\ModRaise ,
+\Boot=\StC\circ\EvalMod\circ\CtS\circ\ModRaise .
 \]
-where the error of $\approx$ comes from approximating the reduction modulo $q_0$.
+The output inherits the input error. The approximate reduction and the encrypted operations add further error. The benefit is a replenished budget of rescalings.
 \end{definition}
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[font=\small,>=Stealth,
-   st/.style={draw, rounded corners=3pt, align=center, minimum height=1.45cm, font=\footnotesize, text width=2.05cm, inner sep=3pt},
-   hold/.style={align=center, text width=2.35cm, font=\footnotesize},
-   lv/.style={draw, rounded corners=2pt, fill=gray!10, font=\footnotesize, inner sep=2pt, minimum width=1.2cm}]
-  \node[st, fill=gray!12]          (in)  at (0,0)    {\textbf{input}\\ciphertext\\mod $q_0$};
-  \node[st, fill=red!15]           (mr)  at (2.85,0) {\textbf{ModRaise}\\reinterpret\\mod $Q_L$\\\emph{BConv}};
-  \node[st, fill=orange!22]        (cts) at (5.7,0)  {\textbf{CoeffToSlot}\\homomorphic\\inverse DFT\\\emph{rotations}};
-  \node[st, fill=blue!15]          (em)  at (8.55,0){\textbf{EvalMod}\\scaled sine\\polynomial\\\emph{ct$\times$ct mults}};
-  \node[st, fill=ForestGreen!18]   (stc) at (11.4,0) {\textbf{SlotToCoeff}\\homomorphic\\DFT\\\emph{rotations}};
-  \node[st, fill=gray!12]          (out) at (14.25,0) {\textbf{output}\\fresh\\ciphertext};
-  \foreach \a/\b in {in/mr,mr/cts,cts/em,em/stc,stc/out} \draw[->,thick] (\a) -- (\b);
-  % what the plaintext holds
-  \node[anchor=east,font=\footnotesize\bfseries] at (-1.1,-1.45) {holds};
-  \node[hold] at (0,-1.45)    {coeffs: $m$};
-  \node[hold] at (2.85,-1.45) {coeffs: $t=m+q_0I$};
-  \node[hold] at (5.7,-1.45)  {slots: $(t_j+i\,t_{j+n})/q_0$};
-  \node[hold] at (8.55,-1.45){slots: $(m_j+i\,m_{j+n})/q_0$};
-  \node[hold] at (11.4,-1.45) {decodes to $z$};
-  \node[hold] at (14.25,-1.45) {decodes to $z$};
-  % levels (Cheddar bootparam_40)
-  \node[anchor=east,font=\footnotesize\bfseries] at (-1.1,-2.3) {level};
-  \node[lv] at (0,-2.3) {0 (2 limbs)};
-  \node[lv] at (2.85,-2.3) {28 (47 limbs)};
-  \node[lv] at (5.7,-2.3) {$28\to24$};
-  \node[lv] at (8.55,-2.3) {$24\to16$};
-  \node[lv] at (11.4,-2.3) {$16\to13$};
-  \node[lv] at (14.25,-2.3) {13 left};
-\end{tikzpicture}
-\caption{The four stages of CKKS bootstrapping, what the (decrypted) plaintext holds after each stage, and the level after each stage in Cheddar's \texttt{bootparam\_40} preset (CoeffToSlot 4 levels, EvalMod 8 levels for a degree-30 polynomial and 3 double angles, SlotToCoeff 3 levels, $n=N/2$). Cerium uses 33 of its 51 limbs for bootstrapping and leaves 18 to the application~\cite{cerium}.}
+\input{fig/bootstrap}
+\caption{The toy row follows $m_4=1$ through the imaginary channel of slot 0. It shows the recovered coefficient before decoding. The level row is a separate example from Cheddar's \texttt{bootparam\_40} preset, where level 0 has two limbs and level 28 has 47. The three computation stages spend $4+8+3$ levels.}
 \label{fig:boot}
 \end{figure}
 
-\toybox{getting to level 0}{%
-We continue from $\tfrac14\langle z_1,z_2\rangle\approx17.48$ at level 1. Bootstrapping requires the message to be small compared with $q_0$ (slots in roughly $[-1,1]$; Cheddar's \texttt{log\_message\_ratio} sets this margin), so we first normalize: multiply by the constant $1/32$ (plaintext $\toyptnorm$) and rescale by $q_1$. The ciphertext is now at level 0 (only $q_0=\toyqa$ left), with scale $\toylvlzeroscale$, and decrypts to
+\workedexample{Getting to level 0}{%
+We continue from $\tfrac14\langle z_1,z_2\rangle\approx17.48$ at level 1. The scaled sine works near integers, so we need the decrypted coefficients to be small compared with $q_0$. To normalize the slots, we multiply by the constant $1/32$ (plaintext $\toyptnorm$) and rescale by $q_1$. The ciphertext is now at level 0 (only $q_0=\toyqa$ left), with scale $\toylvlzeroscale$, and decrypts to
 \[
 m=\toylvlzeroplain,\qquad \Decode(m)\approx\toylvlzerodecre
 \]
 (exact: $17.5/32=0.546875$).
-Since all slots are equal, $m$ is (almost) a constant polynomial: $m_0\approx0.5458\cdot\toylvlzeroscale\approx528$; the other coefficients are noise.}
+Since all target slots are equal, $m$ is (almost) a constant polynomial: $m_0\approx0.5458\cdot\toylvlzeroscale\approx528$; the other coefficients are noise.}
 
 \subsection{ModRaise}\label{sec:modraise}
 \begin{definition}[$\ModRaise$]
@@ -62,17 +37,17 @@ Given $\ct=(c_0,c_1)\in\Rq{q_0}^2$, take the centered representatives $c_0,c_1\i
 
 \begin{lemma}[The overflow $I$]\label{lem:overflow} Let $s$ be ternary with Hamming weight $h$. Then, over the integers,
 \[
-c_0+c_1s=m+q_0I\qquad\text{for an integer polynomial } I \text{ with } \|I\|_\infty\le\frac{h+1}{2}.
+c_0+c_1s=m+q_0I\qquad\text{for an integer polynomial } I \text{ with } \|I\|_\infty\le\left\lfloor\frac{h+1}{2}\right\rfloor.
 \]
 \end{lemma}
-\emph{Proof.} Modulo $q_0$, $c_0+c_1s\equiv m$, so the difference is a multiple of $q_0$. Each coefficient of $c_0+c_1s$ is $c_{0,j}$ plus a signed sum of $h$ coefficients of $c_1$, all of magnitude at most $q_0/2$, so it has magnitude at most $(h+1)q_0/2$, and $|m_j|<q_0/2$. \hfill$\square$
+\emph{Proof.} Modulo $q_0$, $c_0+c_1s\equiv m$, so the difference is a multiple of $q_0$. Each coefficient of $c_0+c_1s$ is $c_{0,j}$ plus a signed sum of $h$ coefficients of $c_1$, all of magnitude at most $q_0/2$, so it has magnitude at most $(h+1)q_0/2$, and $|m_j|<q_0/2$ for odd $q_0$. Hence $|I_j|<(h+2)/2$. Integrality gives the stated bound. \hfill$\square$
 
-Since the $c_1$ coefficients behave like random values, a typical coefficient of $I$ has size $O(\sqrt h)$, and the maximum over all $N$ coefficients $O(\sqrt{h\log N})$ with high probability, far below the worst case. The size of $I$ matters because EvalMod must approximate a periodic function over $[-\bar I,\bar I]$ periods (with $\bar I$ a high-probability bound on $|I|$), and a wider range costs a higher polynomial degree. Hence \emph{sparse-secret encapsulation}~\cite{bossuat}: at level 0 the ciphertext is key-switched from the dense secret to a sparse one ($h=32$ in Cheddar, via its dense-to-sparse key), ModRaise is applied under the sparse secret, and the result is switched back to the dense secret (sparse-to-dense key) at the top level. Cheddar's preset approximates the sine for $|I|\le15$.
+Under a heuristic model of independent uniform centered $c_1$ coefficients, a typical coefficient of $I$ has size $O(\sqrt h)$, and the maximum over all $N$ coefficients $O(\sqrt{h\log N})$ with high probability, far below the worst case. The size of $I$ matters because EvalMod must approximate a periodic function over $[-\bar I,\bar I]$ periods (with $\bar I$ a high-probability bound on $|I|$), and a wider range costs a higher polynomial degree. Hence \emph{sparse-secret encapsulation}~\cite{sparse-boot}: at level 0 the ciphertext is key-switched from the dense secret to a sparse one ($h=32$ in Cheddar, via its dense-to-sparse key), ModRaise is applied under the sparse secret, and the result is switched back to the dense secret (sparse-to-dense key) at the top level. Cheddar's preset targets neighborhoods of integers up to $|I|=15$. The toy keeps its original key.
 
-\domain The level-0 limb is INTT'd and centered, reduced modulo every prime of the chain (a BConv from one prime), and NTT'd under each: $L$ NTTs per polynomial, like a rescale in reverse.
+\domain The level-0 limb is INTT'd and centered, reduced modulo every prime of the chain and transformed under each new prime, reusing the original NTT row: $L$ NTTs per polynomial, like a rescale in reverse.
 
-\toybox{ModRaise of the level-0 ciphertext}{%
-\begin{center}\small
+\workedexample{ModRaise of the level-0 ciphertext}{%
+\begin{center}\footnotesize
 \begin{tabular}{@{}crrrrr@{}}
 \toprule
 $j$ & $m_j$ (level 0) & $t_j=(c_0+c_1s)_j$ over $\mathbb{Z}$ & $I_j$ & $\frac{q_0}{2\pi}\sin\frac{2\pi t_j}{q_0}$ & polynomial approx. \\ \midrule
@@ -80,7 +55,7 @@ $j$ & $m_j$ (level 0) & $t_j=(c_0+c_1s)_j$ over $\mathbb{Z}$ & $I_j$ & $\frac{q_
 \bottomrule
 \end{tabular}
 \end{center}
-With $s$ of Hamming weight $\toysHW$ (bound $(h+1)/2=\toyIbound$), the overflow is $I=\toyIpoly$. For example $t_1=-65537=0+q_0\cdot(-1)$ and $t_4=65538=1+q_0\cdot1$. The last two columns are what EvalMod computes (below).}
+With $s$ of Hamming weight $\toysHW$ (bound $(h+1)/2=\toyIbound$), the overflow is $I=\toyIpoly$. For example $t_1=-65537=0+q_0\cdot(-1)$ and $t_4=65538=1+q_0\cdot1$. The last two columns compare the sine and the polynomial after restoring the factor $q_0$.}
 
 \subsection{Homomorphic linear transforms}\label{sec:lintrans}
 CoeffToSlot and SlotToCoeff apply a fixed complex matrix to the slot vector. Any such map can be evaluated with rotations and plaintext multiplications.
@@ -88,15 +63,15 @@ CoeffToSlot and SlotToCoeff apply a fixed complex matrix to the slot vector. Any
 \begin{definition}[Homomorphic linear transform, diagonal method~\cite{halevi-shoup}]
 For $M\in\mathbb{C}^{n\times n}$ ($n=N/2$ slots) let $\mathrm{diag}_k(M)=(M_{0,k},M_{1,k+1},\dots,M_{n-1,k-1})$ be its $k$-th generalized diagonal (indices mod $n$). Then $Mz=\sum_{k=0}^{n-1}\mathrm{diag}_k(M)\odot\Rot_k(z)$, so
 \[
-\mathsf{LT}(\ct;M)=\sum_{k:\ \mathrm{diag}_k(M)\neq0}\PMult\big(\Rot_k(\ct),\ \Encode(\mathrm{diag}_k(M))\big)
+\mathsf{LT}(\ct;M)=\Rescale\!\left(\sum_{k:\ \mathrm{diag}_k(M)\neq0}\PMult\big(\Rot_k(\ct),\ \Encode(\mathrm{diag}_k(M))\big)\right)
 \]
-encrypts $Mz$, at the cost of one level (the $\PMult$ and its rescale).
+approximates $Mz$ at the cost of one level. All diagonal plaintexts use the same scale so the products can be summed before rescaling.
 \end{definition}
-With $d$ non-zero diagonals this needs $d$ rotations. \emph{Baby-step giant-step} (BSGS) writes $k=b\,g'+j$ and uses $\Rot_{bg'+j}(z)=\Rot_{bg'}(\Rot_j(z))$ with pre-rotated diagonals:
+For row $i$, rotation $k$ brings $z_{i+k}$ to slot $i$ and the diagonal supplies its weight $M_{i,i+k}$. Summing produces exactly the row dot product. With $d$ non-zero diagonals this needs at most $d$ rotations, since the main diagonal needs none. \emph{Baby-step giant-step} (BSGS)~\cite{halevi-fast} writes $k=b\,g'+j$ and uses $\Rot_{bg'+j}(z)=\Rot_{bg'}(\Rot_j(z))$ with pre-rotated diagonals:
 \[
 Mz=\sum_{g'}\Rot_{bg'}\Big(\sum_{j=0}^{b-1}\Rot_{-bg'}\big(\mathrm{diag}_{bg'+j}(M)\big)\odot\Rot_j(z)\Big),
 \]
-so for $d$ consecutive non-zero diagonals and $b\approx\sqrt d$, only about $2\sqrt d$ rotations are needed instead of $d$ (the diagonals are rotated in the clear, offline). The baby steps all rotate the same ciphertext, so they can share one ModUp (hoisting).
+where terms with $bg'+j\ge n$ are omitted. Thus for $d$ consecutive non-zero diagonals and $b\approx\sqrt d$, only about $2\sqrt d$ rotations are needed instead of $d$ (the diagonals are rotated in the clear, offline). The baby steps all rotate the same ciphertext, so they can share one ModUp (hoisting).
 
 \subsection{CoeffToSlot}\label{sec:cts}
 EvalMod must act on every \emph{coefficient} $t_j$, but homomorphic operations act on \emph{slots}. Write $n=N/2$, split $t=(t_{\mathrm{lo}},t_{\mathrm{hi}})$ into its first and last $n$ coefficients, and let $U_0\in\mathbb{C}^{n\times n}$ with $(U_0)_{jk}=\rho_j^{\,k}$ be the ``special DFT'' matrix. Because $\rho_j^{\,n}=\zeta^{5^jN/2}=i$ for every $j$, decoding is
@@ -113,14 +88,14 @@ For a ciphertext whose plaintext $t$ decodes to $z=\frac1\Delta U_0(t_{\mathrm{l
 \end{definition}
 Two real coefficients share one complex slot. EvalMod works on real values, so the parts are separated with the conjugation automorphism $\kappa_{-1}:X\mapsto X^{2N-1}$ (which conjugates every slot and needs its own key): $\mathrm{Re}\,w=\frac12(w+\overline w)$, $\mathrm{Im}\,w=\frac1{2i}(w-\overline w)$.
 
-$U_0$ is the special FFT of Section~\ref{sec:encode}, so it factors into $\log_2n$ sparse butterfly matrices with at most 3 non-zero diagonals each. Evaluating each factor as its own linear transform would cost $\log_2n$ levels with very few rotations; multiplying factors together trades levels for rotations. Cheddar's preset merges them into 4 levels for CoeffToSlot and 3 for SlotToCoeff, each evaluated with BSGS~\cite{bossuat}.
+With the appropriate index ordering, the special FFT for $U_0$ factors into $\log_2n$ sparse butterfly matrices with at most 3 non-zero diagonals each. Evaluating each factor as its own linear transform would cost $\log_2n$ levels with very few rotations; multiplying factors together trades levels for rotations. Cheddar's preset merges them into 4 levels for CoeffToSlot and 3 for SlotToCoeff, each evaluated with BSGS~\cite{bossuat}.
 
-\toybox{CoeffToSlot in the clear}{%
+\workedexample{CoeffToSlot in the clear}{%
 With $t$ from the ModRaise table ($n=4$), the slots after CoeffToSlot hold $(t_j+i\,t_{j+4})/q_0$:
 \[
 w=\toyctwos .
 \]
-The integer parts are the overflows ($I_0+iI_4=0+1i$, $I_1+iI_5=-1$, \dots), and the small fractional parts are $m_j/q_0$ (e.g., $528/65537=0.0081$ in slot 0).}
+The nearest integers in the two channels are the overflows. Follow the imaginary part of slot 0. Coefficient $t_4=65538$ becomes $1+1/65537$. EvalMod should keep $1/65537$. Applying sine directly to a complex slot would mix its two channels, which is why we separate them first.}
 
 \subsection{EvalMod}\label{sec:evalmod}
 Each real slot now holds $y=t/q_0=I+m/q_0$, and we want $m/q_0=y-\round{y}$: reduction modulo 1. It is not a polynomial, but when $|m|\ll q_0$ it is well approximated by a scaled sine.
@@ -128,24 +103,33 @@ Each real slot now holds $y=t/q_0=I+m/q_0$, and we want $m/q_0=y-\round{y}$: red
 \begin{definition}[$\EvalMod$]
 For $y=I+\varepsilon$ with $I\in\mathbb{Z}$ and $|\varepsilon|$ small, $\EvalMod$ evaluates, slot-wise and homomorphically, a polynomial $p$ with
 \[
-p(y)\approx f(y)=\frac{1}{2\pi}\sin(2\pi y)\quad\text{on }\big[-\bar I-\tfrac12,\ \bar I+\tfrac12\big],\qquad
+p(y)\approx f(y)=\frac{1}{2\pi}\sin(2\pi y)\quad\text{near integers }|I|\le\bar I,\qquad
 |f(y)-\varepsilon|\le\frac{(2\pi)^2|\varepsilon|^3}{6}.
 \]
 \end{definition}
-The result is $\approx m/q_0$ in every slot; SlotToCoeff below restores the factor $q_0/\Delta$. The error bound follows from $\sin x=x-x^3/6+\dots$; it is why the message must be small compared with $q_0$. A direct polynomial approximation of the sine over many periods needs a high degree, so the Han--Ki method~\cite{hanki} instead approximates a cosine on a range shrunk by $2^r$ and doubles the angle $r$ times:
+Periodicity makes $f(I+\varepsilon)=f(\varepsilon)$, and $f'(0)=1$. The curve therefore has the right slope at every integer. As $\varepsilon$ approaches $1/2$, the sine returns to zero while the desired value approaches $1/2$ (Figure~\ref{fig:evalmod}).
+
+\begin{figure}[htbp]
+\centering
+\input{fig/evalmod}
+\caption{EvalMod targets the blue line segments. The scaled sine has the same value and slope at each integer. The shaded regions illustrate where a small normalized message places the input.}
+\label{fig:evalmod}
+\end{figure}
+
+The result near each integer is $\approx m/q_0$ in each real channel. SlotToCoeff below restores the factor $q_0/\Delta$. The error bound follows from $\sin x=x-x^3/6+\dots$; it is why the message must be small compared with $q_0$. A direct polynomial approximation of the sine over many periods needs a high degree, so the Han--Ki method~\cite{hanki} instead approximates a cosine on a range shrunk by $2^r$ and doubles the angle $r$ times:
 \[
 f(y)=\tfrac1{2\pi}\cos\!\big(2\pi(y-\tfrac14)\big),\qquad
 c_0\approx\cos\!\Big(\frac{2\pi(y-\frac14)}{2^r}\Big)\ \text{(polynomial of degree } d\text{)},\qquad
 c_{i+1}=2c_i^2-1 .
 \]
-\textbf{Cost.} Evaluating a degree-$d$ polynomial with a balanced (Paterson--Stockmeyer style) tree takes $\lceil\log_2(d+1)\rceil$ levels and about $2\sqrt d$ non-scalar multiplications; each double angle adds one level and one squaring. Cheddar's preset uses $d=30$ and $r=3$: $5+3=8$ levels of ciphertext--ciphertext multiplications (each a key switch), applied to the real and the imaginary part.
+\textbf{Cost.} A balanced evaluation can build powers in logarithmic depth. Paterson--Stockmeyer groups terms to reduce the number of non-scalar products to order $\sqrt d$. Actual depth depends on the evaluation and rescaling schedule. Cheddar's preset budgets five levels for degree 30 and three more for the double angles. Both real channels can use the same levels in parallel.
 
-\toybox{EvalMod in the clear}{%
-Here $\bar I=\toyIbar$. Using a degree-$\toycosdeg$ Taylor polynomial for the cosine and $r=\toydouble$ double angles reproduces the exact scaled sine to 0.1 (last two columns of the ModRaise table): every $t_j$ is mapped back to $m_j$, and the multiples of $q_0$ are gone.}
+\workedexample{EvalMod in the clear}{%
+Here $\bar I=\toyIbar$. With degree $\toycosdeg$ and $r=\toydouble$, coefficient 4 returns as $0.9998$ after multiplication by $q_0$. The largest coefficient, $528$, returns as $527.7745$ even with the exact sine. Conversely $-65537$ maps to zero under the exact sine and to $0.0228$ under the polynomial. These are two different errors. The table in Section~\ref{sec:modraise} reports both in coefficient units.}
 
 \subsection{SlotToCoeff and the full algorithm}
 \begin{definition}[$\StC$]
-After EvalMod the slots hold $w'_j\approx(m_j+i\,m_{j+n})/q_0$. Then $\StC(\ct)=\mathsf{LT}\big(\ct;\ \tfrac{q_0}{\Delta}U_0\big)$, whose slots are $\frac1\Delta U_0(m_{\mathrm{lo}}+i\,m_{\mathrm{hi}})=\Decode(m;\Delta)$: the original message.
+After EvalMod the slots hold $w'_j\approx(m_j+i\,m_{j+n})/q_0$. Then $\StC(\ct)=\mathsf{LT}\big(\ct;\ \tfrac{q_0}{\Delta}U_0\big)$, whose slots approximate $\frac1\Delta U_0(m_{\mathrm{lo}}+i\,m_{\mathrm{hi}})=\Decode(m;\Delta)$: the original message.
 \end{definition}
 
 \textbf{Normalization constants.} CoeffToSlot multiplies by $\Delta/q_0$ (giving $t/q_0$), EvalMod maps $t/q_0$ to $m/q_0$ (with the $1/2\pi$ of the sine absorbed in its coefficients), and SlotToCoeff multiplies by $q_0/\Delta$. Libraries fold these constants into the plaintext matrices and the polynomial coefficients, so they cost no extra levels.
@@ -158,16 +142,16 @@ $\ct\leftarrow\KeySwitch$ to the sparse secret \tcp*{cheap: only $q_0$ is left}
 $\ct\leftarrow\ModRaise(\ct)$ \tcp*{level $0\to L$; now $m+q_0I$}
 $\ct\leftarrow\KeySwitch$ back to the dense secret\;
 $\ct_w\leftarrow\CtS(\ct)$ \tcp*{$k_{\mathrm{cts}}$ levels, slots $(t_j+it_{j+n})/q_0$}
-$\ct_{\mathrm{re}}\leftarrow\frac12(\ct_w+\kappa_{-1}(\ct_w))$, \ $\ct_{\mathrm{im}}\leftarrow\frac1{2i}(\ct_w-\kappa_{-1}(\ct_w))$ \tcp*{conjugation}
+$\ct_{\mathrm{re}}\leftarrow\frac12(\ct_w+\mathsf{Conj}(\ct_w))$, \ $\ct_{\mathrm{im}}\leftarrow\frac1{2i}(\ct_w-\mathsf{Conj}(\ct_w))$ \tcp*{conjugate and switch back}
 $\ct_{\mathrm{re}}\leftarrow\EvalMod(\ct_{\mathrm{re}})$, \ $\ct_{\mathrm{im}}\leftarrow\EvalMod(\ct_{\mathrm{im}})$ \tcp*{$k_{\mathrm{mod}}$ levels}
-$\ct_{w'}\leftarrow\ct_{\mathrm{re}}+i\cdot\ct_{\mathrm{im}}$ \tcp*{$i$: a free monomial multiplication}
+$\ct_{w'}\leftarrow\ct_{\mathrm{re}}+i\cdot\ct_{\mathrm{im}}$ \tcp*{$i$ via $X^n$ at scale one}
 \Return{$\StC(\ct_{w'})$} \tcp*{$k_{\mathrm{stc}}$ levels}
 \end{algorithm}
 
 \textbf{Variants.} When only $n'<N/2$ slots are used (sparse packing), the transforms shrink and the two halves can be packed into one ciphertext. \emph{SlotToCoeff-first} bootstrapping (in Cheddar's \texttt{stc\_first} preset) runs SlotToCoeff \emph{before} ModRaise, on the few limbs left at the bottom level where linear transforms are cheap, and ends with EvalMod with the message already in slots; Cheddar~v1.1 reports 14.74\,ms $\to$ 12.21\,ms on an RTX 5090 from this reordering~\cite{cheddar-repo}.
 
-\toybox{cleartext simulation of bootstrapping}{%
-Re-encoding the EvalMod outputs as coefficients and decoding gives $\toybootdecpolyre$, identical to the input $\toylvlzerodecre$ to four decimals. That is only because this cleartext simulation rounds the recovered coefficients back to integers, which removes the small sine error; it does not measure the error of a real, encrypted bootstrap. (In a real bootstrap, precision drops by a few bits from the sine and polynomial approximation errors.)}
+\workedexample{Cleartext simulation of bootstrapping}{%
+The toy script lifts the ciphertext, decrypts it, and applies the two transforms and the polynomial in the clear. It keeps the fractional coefficients. The real parts change from $\toylvlzerodecre$ to $\toybootstrapdecre$. The largest change in a complex slot is about $\toybootchange$. This isolates approximation error. An encrypted bootstrap would also incur errors from the transforms, key switches and rescalings (Appendix~\ref{app:noise}).}
 
 \subsection{Cost}
 \begin{table}[htbp]
@@ -187,7 +171,7 @@ WarpDrive~\cite{warpdrive} (A100) & 121 & Cheddar (RTX 5090) & 22.1 & & \\
 \end{tabular}
 \end{table}
 
-\archbox{bootstrapping}{%
+\archnote{Bootstrapping}{%
 \begin{itemize}
     \item \textbf{What it is made of.} CoeffToSlot and SlotToCoeff are linear transforms: rotations (key switches) and plaintext multiplications. EvalMod is a polynomial: ciphertext multiplications (key switches again). ModRaise is a basis conversion. So a bootstrap is mostly key switching, i.e., NTT, BConv, KeyMult and element-wise kernels.
     \item \textbf{Where the time goes.} On an RTX 5090 a Cheddar bootstrap takes 22\,ms: 11\,ms element-wise and automorphism kernels, 5.3\,ms NTT, 2.5\,ms BConv, the rest memory copies and launch overhead. It moves 53\,GB and executes 38\,G core IMADs: 0.7 op/B overall~\cite{theodosian}.

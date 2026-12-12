@@ -1,0 +1,34 @@
+\begin{tikzpicture}[font=\footnotesize,>=Stealth,x=1cm,y=1cm]
+  \def\c{0.48}
+  % ---- (a) big-integer coefficients: tall cells
+  \begin{scope}[shift={(0,0)}]
+    \foreach \j in {0,...,7} \draw[fill=orange!15] (\j*\c,0) rectangle ++(\c,-4*\c);
+    \foreach \j/\l in {0/a_0,1/a_1,2/a_2,7/a_{N-1}} \node[above,font=\footnotesize] at (\j*\c+0.24,0) {$\l$};
+    \node[above,font=\footnotesize] at (4.5*\c+0.24,0) {$\cdots$};
+    \node[rotate=90,font=\footnotesize,gray!60!black] at (2*\c+0.24,-2*\c) {$\log_2 Q$ bits};
+    \node[align=center,font=\small\bfseries] at (1.92,0.75) {coefficients in $\mathbb{Z}_Q$};
+    \node[align=center,font=\footnotesize] at (1.92,-2.4) {$N$ big integers\\(one polynomial)};
+  \end{scope}
+  \draw[->,very thick] (4.15,-0.96) -- node[above,font=\footnotesize,align=center] {RNS} (5.95,-0.96);
+  \draw[<-,thick,gray] (4.15,-1.5) -- node[below,font=\footnotesize,gray!50!black,align=center] {CRT\\(client only)} (5.95,-1.5);
+  % ---- (b) RNS coefficient form
+  \begin{scope}[shift={(6.45,0)}]
+    \foreach \i in {0,...,3} \foreach \j in {0,...,7} \draw[gray!60,fill=blue!8] (\j*\c,-\i*\c) rectangle ++(\c,-\c);
+    \foreach \i in {0,...,3} \draw[fill=red!45] (2*\c,-\i*\c) rectangle ++(\c,-\c);
+    \foreach \i/\l in {0/q_0,1/q_1,2/\vdots,3/q_\ell} \node[anchor=east,font=\footnotesize] at (-0.05,-\i*\c-0.24) {$\l$};
+    \node[align=center,font=\small\bfseries] at (1.92,0.75) {RNS, coefficient form};
+    \node[above,font=\footnotesize] at (2*\c+0.24,0) {$j$};
+    \node[align=center,font=\footnotesize] at (1.92,-2.4) {cell $(i,j)$: $a_j\bmod q_i$\\\textcolor{red!70!black}{convert one column}};
+  \end{scope}
+  \draw[->,very thick] (10.6,-0.96) -- node[above,font=\footnotesize,align=center] {$\NTT_{q_i}$} (12.4,-0.96);
+  \draw[<-,thick] (10.6,-1.5) -- node[below,font=\footnotesize] {$\INTT$} (12.4,-1.5);
+  % ---- (c) RNS-NTT (evaluation) form
+  \begin{scope}[shift={(12.9,0)}]
+    \foreach \i in {0,...,3} \foreach \j in {0,...,7} \draw[gray!60,fill=ForestGreen!10] (\j*\c,-\i*\c) rectangle ++(\c,-\c);
+    \draw[fill=ForestGreen!60] (5*\c,-1*\c) rectangle ++(\c,-\c);
+    \foreach \i/\l in {0/q_0,1/q_1,2/\vdots,3/q_\ell} \node[anchor=east,font=\footnotesize] at (-0.05,-\i*\c-0.24) {$\l$};
+    \node[align=center,font=\small\bfseries] at (1.92,0.75) {RNS-NTT form};
+    \node[above,font=\footnotesize] at (5*\c+0.24,0) {$k$};
+    \node[align=center,font=\footnotesize] at (1.92,-2.4) {cell $(i,k)$: $a(\psi_i^{2k+1})\bmod q_i$\\\textcolor{ForestGreen!50!black}{multiply pointwise}};
+  \end{scope}
+\end{tikzpicture}

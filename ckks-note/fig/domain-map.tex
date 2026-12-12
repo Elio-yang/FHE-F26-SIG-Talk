@@ -1,0 +1,36 @@
+\begin{tikzpicture}[font=\footnotesize,
+  op/.style={draw=black!55,fill=white,inner sep=3pt,align=center},
+  tag/.style={font=\footnotesize,fill=white,inner sep=1pt}]
+  \foreach \y/\label/\shade in {4.8/Slots/errorcolor,3.2/Coefficients/domcolor,1.6/RNS coefficients/toycolor,0/RNS-NTT/archcolor}{
+    \fill[\shade!7] (0,\y-.68) rectangle (17.75,\y+.68);
+    \node[right,\shade] at (.1,\y) {\textbf{\label}};}
+  \foreach \x in {5.95,14.65} \draw[dashed,gray] (\x,-.72) -- (\x,5.6);
+  \foreach \x/\name in {4.2/Client,10.3/Server,16.2/Client}
+    \node[above] at (\x,5.6) {\textbf{\name}};
+  \node[op] (z) at (4.35,4.8) {$z$};
+  \node[op] (p) at (4.35,3.2) {$p$};
+  \node[op] (r) at (4.35,1.6) {residues};
+  \node[op] (enc) at (4.35,0) {encrypt};
+  \draw[flowarrow] (z) -- node[tag] {IFFT, scale, round} (p);
+  \draw[flowarrow] (p) -- node[tag] {reduce} (r);
+  \draw[flowarrow] (r) -- node[tag] {NTT} (enc);
+  \node[op] (prod) at (6.95,0) {tensor};
+  \node[op] (up) at (8.25,1.6) {ModUp};
+  \node[op] (mul) at (9.5,0) {KeyMult};
+  \node[op] (down) at (10.7,1.6) {ModDown};
+  \node[op] (add) at (11.9,0) {add};
+  \node[op] (last) at (13.2,1.6) {last limb};
+  \node[op] (rs) at (13.72,0) {rescale};
+  \foreach \a/\b in {enc/prod,prod/up,up/mul,mul/down,down/add,add/last,last/rs}
+    \draw[flowarrow] (\a) -- (\b);
+  \node[align=center] at (10.3,3.2) {Upward arrows apply an INTT to the needed rows.\\Downward arrows transform the new rows by NTT.};
+  \node[align=center] at (10.3,4.8) {The slot values stay encrypted throughout.};
+  \node[op] (dec) at (16.2,0) {decrypt};
+  \node[op] (out) at (16.2,1.6) {residues};
+  \node[op] (pp) at (16.2,3.2) {$p'$};
+  \node[op] (zp) at (16.2,4.8) {$z'$};
+  \draw[flowarrow] (rs) -- (dec);
+  \draw[flowarrow] (dec) -- node[tag] {INTT} (out);
+  \draw[flowarrow] (out) -- node[tag] {CRT, center} (pp);
+  \draw[flowarrow] (pp) -- node[tag] {FFT, unscale} (zp);
+\end{tikzpicture}

@@ -1,0 +1,24 @@
+% Horizontal position is log10(bytes / 10^6). Units on individual labels are explicit.
+\begin{tikzpicture}[x=1.27cm,y=.68cm,font=\footnotesize]
+  \foreach \x/\unit in {0/1 MB,1/10 MB,2/100 MB,3/1 GB,4/10 GB,5/100 GB,6/1 TB,7/10 TB,8/100 TB}{
+    \draw[black!15] (\x,-.4) -- (\x,6.45);
+    \node[below] at (\x,-.45) {\unit};}
+  \foreach \y/\name in {6/Message (fp64),5/Plaintext,4/Ciphertext,3/One switch key,2/Model keys,1/BERT-Base weights,0/Llama3-8B weights}{
+    \node[left] at (-1,\y) {\name};
+    \draw[black!10] (-.9,\y) -- (8.15,\y);}
+  \draw[dashed,black!70,thick] (5.255,-.4) -- (5.255,6.5) node[above] {one B200 (180 GB)};
+  \foreach \y/\x/\val in {6/-.5815/256 KiB,5/1.126/12.75 MiB,4/1.427/25.5 MiB,3/2.128/128 MiB}{
+    \fill[toycolor] (\x,\y) circle (2.6pt) node[right=2pt,fill=white] {\val};}
+  \draw[line width=3pt,domcolor] (4,2) -- (4.699,2);
+  \node[left,domcolor,fill=white] at (3.95,2) {10--50 GB};
+  \foreach \y/\lo/\hi/\smallval/\largeval in {1/4.220/6.176/16.6 GB/1.5 TB,0/5.992/8.049/982 GB/112 TB}{
+    \draw[flowarrow,archcolor,thick] (\hi,\y) -- (\lo,\y);
+    \draw[archcolor,fill=white,thick] (\hi,\y) circle (2.4pt);
+    \node[right=2pt,archcolor] at (\hi,\y) {\largeval};
+    \fill[archcolor] (\lo,\y) circle (2.4pt);
+    \ifnum\y=0
+      \node[above right,archcolor,fill=white,inner sep=1pt] at (\lo+.08,\y+.06) {\smallval};
+    \else
+      \node[left=2pt,archcolor,fill=white,inner sep=1pt] at (\lo,\y) {\smallval};
+    \fi}
+\end{tikzpicture}

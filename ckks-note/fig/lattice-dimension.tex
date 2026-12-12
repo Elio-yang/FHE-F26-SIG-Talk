@@ -1,0 +1,14 @@
+\begin{tikzpicture}
+\begin{axis}[width=8.7cm,height=5.2cm,xmin=0,xmax=104,ymin=0,ymax=143,
+  ylabel={$\log_{10}$ candidates},xlabel={dimension $n$},
+  xtick={0,20,40,60,80,100},ytick={0,40,80,120},
+  grid=major,grid style={black!12},tick label style={font=\footnotesize},
+  label style={font=\footnotesize},axis line style={gray}]
+  \addplot[toycolor,very thick,domain=0:100,samples=2] {x*log10(21)};
+  \addplot[only marks,mark=*,mark size=2pt,errorcolor]
+     coordinates {(2,2.64444) (27,35.6999) (100,132.222)};
+  \node[anchor=south west,font=\footnotesize] at (axis cs:16,1) {$21^2=441$};
+  \node[anchor=south west,font=\footnotesize] at (axis cs:1,45) {$21^{27}\approx5\cdot10^{35}$};
+  \node[anchor=east,font=\footnotesize] at (axis cs:97,129) {$21^{100}\approx10^{132}$};
+\end{axis}
+\end{tikzpicture}

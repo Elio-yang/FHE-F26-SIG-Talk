@@ -1,28 +1,31 @@
 # Build the CKKS tutorial notes (macOS / TeX Live).
 #   make          regenerate toy numbers, then build main.pdf (+ main.synctex.gz)
-#   make toy      only rerun code/toy_ckks.py
-#   make test     compile and run the CUDA kernels on the CPU (code/test_kernels.cpp)
+#   make toy      regenerate all examples and kernel fixtures
+#   make test     run Python checks and CUDA examples on the CPU
 #   make overleaf push the sources to the Overleaf project (clone kept in .overleaf/)
 #   make clean    remove intermediates (kept in tmp/)
 PAPER  = main
 TMPF   = tmp
 TEX    = $(wildcard tex/*.tex *.tex *.sty)
 GENTEX = gen/toy-macros.tex gen/lwe-macros.tex gen/crt-macros.tex
-SDK    = $(shell xcrun --show-sdk-path)
+ifeq ($(shell uname -s),Darwin)
+SDK := $(shell xcrun --show-sdk-path)
+CPPFLAGS += -isysroot $(SDK) -I$(SDK)/usr/include/c++/v1
+endif
 
 .PHONY: all toy test overleaf clean distclean
 
 all: $(PAPER).pdf
 
-gen/toy-macros.tex: code/toy_ckks.py
+gen/toy-macros.tex: code/toy_ckks.py code/ckks.py code/export_toy.py
 	@mkdir -p $(TMPF)
 	python3 code/toy_ckks.py > $(TMPF)/toy.log
 
-gen/lwe-macros.tex: code/toy_lwe.py
+gen/lwe-macros.tex: code/toy_lwe.py code/ckks.py
 	@mkdir -p $(TMPF)
 	python3 code/toy_lwe.py > $(TMPF)/lwe.log
 
-gen/crt-macros.tex: code/toy_crt.py
+gen/crt-macros.tex: code/toy_crt.py code/ckks.py
 	@mkdir -p $(TMPF)
 	python3 code/toy_crt.py > $(TMPF)/crt.log
 
@@ -32,16 +35,19 @@ toy:
 	python3 code/toy_lwe.py
 	python3 code/toy_crt.py
 
-$(PAPER).pdf: $(TEX) $(GENTEX) ref.bib $(wildcard code/kernels/*.cuh) $(wildcard fig/*)
+$(PAPER).pdf: $(TEX) $(GENTEX) ref.bib code/cuda_shim.h $(wildcard code/kernels/*.cuh) $(wildcard fig/*)
 	@mkdir -p $(TMPF)
 	@# -synctex=1: latexmk moves main.synctex.gz next to main.pdf (editor <-> PDF sync)
 	BIBINPUTS="$(CURDIR):" latexmk -pdf -synctex=1 -auxdir=$(TMPF) -outdir=. -shell-escape \
 	        -usepretex='\def\mintedoutdir{$(TMPF)}' \
 	        -interaction=nonstopmode -halt-on-error -file-line-error $(PAPER).tex
 
-test: $(GENTEX)
-	clang++ -std=c++17 -O1 -Wall -Wextra -isysroot $(SDK) -I$(SDK)/usr/include/c++/v1 -o $(TMPF)/test_kernels code/test_kernels.cpp
-	./$(TMPF)/test_kernels gen/toy.json
+test:
+	@# Regenerate even when the checked-in fixtures are up to date.
+	$(MAKE) -B $(GENTEX)
+	python3 code/test_ckks.py
+	$(CXX) $(CPPFLAGS) -std=c++17 -O1 -Wall -Wextra -o $(TMPF)/test_kernels code/test_kernels.cpp
+	./$(TMPF)/test_kernels
 
 clean:
 	rm -rf $(TMPF)/* _minted-$(PAPER)

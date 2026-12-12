@@ -1,16 +1,16 @@
 \section{Mathematical Background}\label{sec:math}
 This section collects the algebra that the rest of the notes use: integers modulo $q$, groups, rings and fields, polynomials and quotient rings, roots of unity, a few facts from linear algebra, and the probability vocabulary of the security definitions. Readers comfortable with these can skip ahead; every later section refers back here.
 
-\subsection{Integers modulo $q$}\label{sec:modq}
+\subsection{Integers modulo \texorpdfstring{$q$}{q}}\label{sec:modq}
 \begin{definition}[Congruence, residues]
 For an integer $q\ge2$, integers $a,b$ are \emph{congruent modulo $q$}, $a\equiv b\pmod q$, if $q$ divides $a-b$. Every integer $x$ is congruent to exactly one \emph{residue} $x\bmod q\in\{0,1,\dots,q-1\}$, and to exactly one \emph{centered residue} $\cent{x}{q}\in(-q/2,q/2]$. The set of residues with addition and multiplication followed by reduction is $\mathbb{Z}_q=\mathbb{Z}/q\mathbb{Z}$.
 \end{definition}
 Results wrap around instead of growing, so every value fits a fixed-width word: this is what makes FHE arithmetic implementable with machine words. The two representatives matter in practice. Hardware stores $[0,q)$; the mathematics of noise uses the centered one, because a ``small'' value such as $-2$ is stored as $q-2$, which is not small at all. We write $\round{x}$ for rounding to the nearest integer and $\lfloor x\rfloor$ for rounding down.
 
-\toybox{arithmetic in $\mathbb{Z}_{17}$}{%
+\workedexample{Arithmetic in $\mathbb{Z}_{17}$}{%
 $12+9=21\equiv4$, \ $5\cdot7=35\equiv1$, \ $3-5=-2\equiv15$. The residue of $-2$ is $15$; the centered residue of $15$ is $\cent{15}{17}=-2$.}
 
-\textbf{Divisibility, gcd and Bézout.} The greatest common divisor $\gcd(a,b)$ is the largest integer dividing both; $a$ and $b$ are \emph{coprime} if $\gcd(a,b)=1$.
+\textbf{Divisibility, gcd and Bézout.} For $a,b$ not both zero, $\gcd(a,b)$ is the largest integer dividing both; $a$ and $b$ are \emph{coprime} if $\gcd(a,b)=1$.
 \begin{fact}[Bézout]
 For any integers $a,b$ there are integers $s,t$ with $sa+tb=\gcd(a,b)$. They are computed by the extended Euclidean algorithm (Algorithm~\ref{alg:egcd}, Section~\ref{sec:egcd}).
 \end{fact}
@@ -21,28 +21,28 @@ If $q$ is prime, every non-zero element of $\mathbb{Z}_q$ is invertible, so $|\m
 \end{fact}
 FHE divides constantly: by $N$ in the inverse NTT, by the dropped prime in rescaling, by $Q/q_i$ in CRT reconstruction, by $P$ in ModDown. Division is multiplication by an inverse, which is why every modulus in CKKS is a prime (or a product of distinct primes handled one prime at a time).
 
-\toybox{inverses modulo 17}{%
+\workedexample{Inverses modulo 17}{%
 $5^{-1}=7$ since $5\cdot7=35\equiv1$; by Fermat, $5^{15}\equiv7$ as well. Modulo $12$, however, $4$ has no inverse ($\gcd(4,12)=4$): $4y\bmod12\in\{0,4,8\}$ never equals 1.}
 
-\archbox{a modular multiply}{%
+\archnote{A modular multiply}{%
 With a prime $q<2^{31}$ stored in a 32-bit word, $a\cdot b \bmod q$ is a 64-bit product followed by a reduction. Barrett or Montgomery reduction replaces the division by two more multiplications and a conditional subtraction: about 5--6 integer instructions on a GPU (Section~\ref{sec:modred}). A modular add is an add and a conditional subtract. All inverses ($N^{-1}$, $q_\ell^{-1}$, $P^{-1}$, $\Qhat{i}^{-1}$) are constants computed once per parameter set.}
 
 \subsection{Groups, rings and fields}\label{sec:algebra}
 \begin{definition}[Group]
-A group $(G,\cdot)$ is a set with an associative operation, an identity element $1$, and an inverse for every element. It is \emph{abelian} if the operation is commutative. The \emph{order} of an element $g$ is the smallest $k\ge1$ with $g^k=1$; $G$ is \emph{cyclic} if some $g$ (a \emph{generator}) has order $|G|$.
+A group $(G,\cdot)$ is a set with an associative operation, an identity element $1$, and an inverse for every element. It is \emph{abelian} if the operation is commutative. In a finite group, the \emph{order} of an element $g$ is the smallest $k\ge1$ with $g^k=1$; $G$ is \emph{cyclic} if some $g$ (a \emph{generator}) has order $|G|$.
 \end{definition}
 Examples: $(\mathbb{Z}_q,+)$ is a cyclic group of order $q$; $(\mathbb{Z}_q^*,\cdot)$ is an abelian group of order $q-1$ for prime $q$; the complex roots of unity $\{e^{2\pi ik/n}\}$ form a cyclic group of order $n$ under multiplication.
 
 \begin{fact}[Lagrange; cyclic groups]
-The order of every element divides $|G|$. If $q$ is prime, $\mathbb{Z}_q^*$ is cyclic: with a generator $g$, the element $g^{(q-1)/n}$ has order exactly $n$ for every divisor $n$ of $q-1$, and no element of order $n$ exists if $n\nmid q-1$.
+In a finite group $G$, the order of every element divides $|G|$. If $q$ is prime, $\mathbb{Z}_q^*$ is cyclic: with a generator $g$, the element $g^{(q-1)/n}$ has order exactly $n$ for every divisor $n$ of $q-1$, and no element of order $n$ exists if $n\nmid q-1$.
 \end{fact}
 This one fact decides the choice of every CKKS prime: the NTT needs an element $\psi$ of order $2N$ (a \emph{primitive $2N$-th root of unity}), which exists in $\mathbb{Z}_q$ if and only if $2N\mid q-1$, i.e., $q\equiv1\pmod{2N}$ (Section~\ref{sec:ntt}).
 
-\toybox{the multiplicative group $\mathbb{Z}_{17}^*$}{%
+\workedexample{The multiplicative group $\mathbb{Z}_{17}^*$}{%
 $|\mathbb{Z}_{17}^*|=16$. The powers $3^1,3^2,\dots,3^{16}$ are 3, 9, 10, 13, 5, 15, 11, 16, 14, 8, 7, 4, 12, 2, 6, 1: all 16 elements, so $3$ is a generator. The elements of order $8$ are $3^{16/8\cdot k}$ for odd $k$, namely $\{2,8,9,15\}$; with $8\mid16$ they exist, and they will be exactly the roots of $X^4+1$ modulo 17. An element of order $32$ cannot exist, since $32\nmid16$.}
 
 \begin{definition}[Ring, field]
-A (commutative) ring $(R,+,\cdot)$ is an abelian group under $+$ with an associative, commutative multiplication that has an identity $1$ and distributes over $+$. A \emph{field} is a ring in which every non-zero element has a multiplicative inverse.
+A (commutative) ring $(R,+,\cdot)$ is an abelian group under $+$ with an associative, commutative multiplication that has an identity $1$ and distributes over $+$. A \emph{field} is a ring with $1\ne0$ in which every non-zero element has a multiplicative inverse.
 \end{definition}
 Examples of rings: $\mathbb{Z}$, $\mathbb{Z}_q$, polynomials $\mathbb{Z}[X]$, and products $R_1\times R_2$ with component-wise operations. Fields: $\mathbb{Q}$, $\mathbb{R}$, $\mathbb{C}$, and $\mathbb{Z}_q$ for prime $q$ (also written $\mathbb{F}_q$). $\mathbb{Z}_q$ for composite $q$ is a ring but not a field.
 
@@ -77,7 +77,7 @@ There are two kinds of wrap-around: coefficients wrap modulo $q$, and degrees wr
 (a\cdot b)_k=\sum_{i+j=k}a_ib_j-\sum_{i+j=k+N}a_ib_j,\qquad k=0,\dots,N-1.
 \]
 
-\toybox{multiplication in $\Rq{17}$, $N=4$}{%
+\workedexample{Multiplication in $\Rq{17}$, $N=4$}{%
 $a=3+X+4X^2+2X^3$, \ $b=2+5X+X^3$. The schoolbook product has 7 coefficients:
 \[
 a\cdot b = 6+17X+13X^2+27X^3+11X^4+4X^5+2X^6 .
@@ -93,72 +93,17 @@ Over a field, $a(r)=0$ if and only if $(X-r)$ divides $a$, so a non-zero polynom
 \end{fact}
 This is the bridge to the NTT and to CKKS encoding: storing a polynomial by its values at well-chosen points (the roots of $X^N+1$) is a second, equivalent representation in which multiplication is point-wise.
 
-\textbf{Size of a polynomial.} The \emph{infinity norm} $\|a\|_\infty=\max_j|\cent{a_j}{q}|$ measures the largest centered coefficient. A polynomial is \emph{small} if $\|a\|_\infty\ll q$; ternary polynomials ($a_j\in\{-1,0,1\}$) are the smallest non-trivial ones. Products of small polynomials stay fairly small: $\|a\cdot b\|_\infty\le N\,\|a\|_\infty\|b\|_\infty$ in the worst case, for random coefficients a \emph{typical} coefficient of $a\cdot b$ is about $\sqrt N\,\|a\|_\infty\|b\|_\infty$, and the \emph{maximum} over all $N$ coefficients is larger by a factor $\approx\sqrt{\log N}$ with high probability.
+\textbf{Size of a polynomial.} The \emph{infinity norm} $\|a\|_\infty=\max_j|\cent{a_j}{q}|$ measures the largest centered coefficient. A polynomial is \emph{small} if $\|a\|_\infty\ll q$; ternary polynomials ($a_j\in\{-1,0,1\}$) are the smallest non-trivial ones. Products of small polynomials stay fairly small: $\|a\cdot b\|_\infty\le N\,\|a\|_\infty\|b\|_\infty$ in the worst case, before modular reduction. If the two inputs have independent, centered coefficients of standard deviations $\sigma_a,\sigma_b$, each output coefficient has standard deviation $\sqrt{N}\,\sigma_a\sigma_b$. The worst-case bound and this typical size answer different questions (Appendix~\ref{app:noise}).
 
-\archbox{a polynomial is an array}{%
+\archnote{A polynomial is an array}{%
 To hardware a polynomial in $\Rq{q}$ is an array of $N$ words. Addition is a vector add ($N$ operations); multiplication done directly is $N^2$ multiply-adds ($4.3\times10^9$ per limb at $N=2^{16}$), which is why the NTT (Section~\ref{sec:ntt}) is indispensable. Real CKKS moduli also have well over 1{,}000 bits, which is why the RNS (Section~\ref{sec:crt}) is indispensable.}
 
 \subsection{Complex numbers and roots of unity}\label{sec:roots}
 A complex number $z=x+iy$ ($i^2=-1$) has conjugate $\overline z=x-iy$ and modulus $|z|=\sqrt{z\overline z}$. By Euler's formula, $e^{i\theta}=\cos\theta+i\sin\theta$ lies on the unit circle, and $e^{i\alpha}e^{i\beta}=e^{i(\alpha+\beta)}$: multiplying unit complex numbers adds their angles. Figure~\ref{fig:unitcircle}(a) draws this; panels (b) and (c) show the roots of unity used by CKKS.
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[font=\footnotesize,>=Stealth]
-  \def\R{1.75}
-  % ---------------- (a) Euler's formula
-  \begin{scope}
-    \draw[->,gray] (-2.2,0) -- (2.35,0) node[right] {Re};
-    \draw[->,gray] (0,-2.2) -- (0,2.35) node[above] {Im};
-    \draw[thick] (0,0) circle (\R);
-    \coordinate (P) at (50:\R); \coordinate (Pc) at (-50:\R);
-    \draw[dashed,gray] (P) -- (P |- 0,0);
-    \draw[dashed,gray] (P) -- (0,0 |- P);
-    \node[below,font=\scriptsize] at (P |- 0,0) {$\cos\theta$};
-    \node[left,font=\scriptsize] at (0,0 |- P) {$\sin\theta$};
-    \draw[thick,blue!70!black,->] (0,0) -- (P);
-    \draw[red!70!black,dashed,->] (0,0) -- (Pc);
-    \draw (0.55,0) arc (0:50:0.55); \node at (25:0.85) {$\theta$};
-    \fill[blue!70!black] (P) circle (2.2pt);
-    \node[above right,blue!70!black] at (P) {$e^{i\theta}$};
-    \draw[red!70!black,fill=white,thick] (Pc) circle (2.2pt);
-    \node[below right,red!70!black] at (Pc) {$e^{-i\theta}=\overline{e^{i\theta}}$};
-    \node[below right,font=\scriptsize] at (\R,0) {$1$};
-    \node[above left,font=\scriptsize] at (0,\R) {$i$};
-    \node[anchor=south,font=\small] at (0.05,2.6) {\textbf{(a)} $e^{i\theta}=\cos\theta+i\sin\theta$};
-  \end{scope}
-  % ---------------- (b) 8th roots of unity, roots of X^4 +- 1
-  \begin{scope}[shift={(6.3,0)}]
-    \draw[->,gray!70] (-2.2,0) -- (2.35,0);
-    \draw[->,gray!70] (0,-2.2) -- (0,2.35);
-    \draw[thick] (0,0) circle (\R);
-    \draw[dashed,red!60] (45:\R) -- (-45:\R);
-    \draw[dashed,red!60] (135:\R) -- (225:\R);
-    \foreach \k/\l in {0/1,2/i,4/-1,6/-i} {
-      \draw[gray,fill=white,thick] (\k*45:\R) circle (2.2pt);
-      \node[gray,font=\scriptsize] at (\k*45:\R+0.38) {$\l$};}
-    \foreach \k in {1,3,5,7} {
-      \fill[red!75!black] (\k*45:\R) circle (2.4pt);
-      \node[red!75!black] at (\k*45:\R+0.42) {$\zeta^{\k}$};}
-    \node[anchor=south,font=\small] at (0,2.6) {\textbf{(b)} $\zeta=e^{i\pi/4}$, $N=4$};
-  \end{scope}
-  % ---------------- (c) running example N=8: slots and x -> x^5
-  \begin{scope}[shift={(12.6,0)}]
-    \draw[->,gray!70] (-2.2,0) -- (2.35,0);
-    \draw[->,gray!70] (0,-2.2) -- (0,2.35);
-    \draw[thick] (0,0) circle (\R);
-    \foreach \k in {0,2,...,14} \fill[gray!60] (\k*22.5:\R) circle (1.3pt);
-    \foreach \k/\j in {15/0,11/1,7/2,3/3} {
-      \draw[orange!85!black,fill=orange!35,thick] (\k*22.5:\R) circle (2.2pt);
-      \node[orange!80!black,font=\scriptsize] at (\k*22.5:\R+0.4) {$\overline{\rho_{\j}}$};}
-    \foreach \k/\j in {1/0,5/1,9/2,13/3} {
-      \fill[blue!70!black] (\k*22.5:\R) circle (2.6pt);
-      \node[blue!70!black] at (\k*22.5:\R+0.42) {$\rho_{\j}$};}
-    \foreach \a/\b in {22.5/112.5,112.5/202.5,202.5/292.5,292.5/382.5}
-      \draw[->,blue!60,thick,shorten >=3pt,shorten <=3pt] (\a:\R*0.86) arc (\a:\b:\R*0.86);
-    \node[blue!60!black,align=center,font=\scriptsize] at (0,0) {$x\mapsto x^5$\\(rotate by 1)};
-    \node[anchor=south,font=\small] at (0,2.6) {\textbf{(c)} slots for $N=8$};
-  \end{scope}
-\end{tikzpicture}
-\caption{Roots of unity on the unit circle. (a)~Euler's formula: $e^{i\theta}$ has real part $\cos\theta$ and imaginary part $\sin\theta$; its conjugate is its mirror image $e^{-i\theta}$. (b)~The 8th roots of unity $\zeta^k$: the odd powers (filled) are the roots of $X^4+1$, the even powers $1,i,-1,-i$ (hollow) those of $X^4-1$; dashed lines join conjugate pairs, which is why a real polynomial has only $N/2=2$ independent values. (c)~The running example ($N=8$, 16th roots of unity): the slot roots $\rho_j=\zeta^{5^j\bmod16}=\zeta^{1},\zeta^{5},\zeta^{9},\zeta^{13}$ (blue) and their conjugates (orange). Raising to the 5th power maps $\rho_j$ to $\rho_{j+1}$, which is why the automorphism $X\mapsto X^5$ rotates the slots (Section~\ref{sec:rotation}).}
+\input{fig/roots}
+\caption{(a) Conjugation reflects a root across the real axis. (b) Filled points solve $X^4=-1$ and hollow points solve $X^4=1$. Dashed lines connect conjugate pairs. (c) Raising to the fifth power cycles through the four blue slot roots. The orange points are their conjugates.}
 \label{fig:unitcircle}
 \end{figure}
 
@@ -172,14 +117,14 @@ If $\omega$ is a primitive $n$-th root of unity, then $\sum_{k=0}^{n-1}\omega^{j
 \end{fact}
 (For $j\not\equiv0$, the sum is a geometric series $(\omega^{jn}-1)/(\omega^j-1)=0$.) This is what makes the discrete Fourier transform invertible: the matrix $W=(\omega^{kj})_{k,j}$ satisfies $W\cdot(\omega^{-kj})_{j,k}=nI$, so $W^{-1}=\frac1n(\omega^{-kj})$. Over $\mathbb{C}$ this is the DFT, computed by the FFT; over $\mathbb{Z}_q$ it is the NTT.
 
-\toybox{roots of unity}{%
+\workedexample{Roots of unity}{%
 Over $\mathbb{C}$: the 4th roots of unity are $1,i,-1,-i$, and $1+i+(-1)+(-i)=0$. The 8th roots are the powers of $\zeta=e^{i\pi/4}=(1+i)/\sqrt2$; the odd powers $\zeta,\zeta^3,\zeta^5,\zeta^7$ satisfy $x^4=-1$.
 Over $\mathbb{Z}_{17}$: $\omega=4$ has order 4 and $1+4+16+13=34\equiv0$; $\psi=2$ has order 8 and $2^4\equiv-1$, so the odd powers $2,8,15,9$ satisfy $x^4\equiv-1$.}
 
 \textbf{Conjugate symmetry.} If $a$ has real coefficients, then $a(\overline x)=\overline{a(x)}$. The roots of $X^N+1$ over $\mathbb{C}$ come in conjugate pairs ($\overline{\zeta^k}=\zeta^{-k}=\zeta^{2N-k}$), so a real polynomial has only $N/2$ independent values at these roots. This is why CKKS has $N/2$ complex slots (Section~\ref{sec:encode}; Figure~\ref{fig:unitcircle}(b,c)).
 
 \subsection{Vectors and matrices}
-Vectors are columns, $\mathbf{u}^T$ is the transpose and $\mathbf{u}^H=\overline{\mathbf{u}}^T$ the conjugate transpose. The inner product is $\langle\mathbf{u},\mathbf{v}\rangle=\sum_iu_iv_i$ (over $\mathbb{Z}_q$, reduced modulo $q$) and $\odot$ is the element-wise product. Three kinds of matrices recur:
+Vectors are columns, $\mathbf{u}^T$ is the transpose and $\mathbf{u}^H=\overline{\mathbf{u}}^T$ the conjugate transpose. For real vectors we use the dot product $\langle\mathbf{u},\mathbf{v}\rangle=\sum_iu_iv_i$ (over $\mathbb{Z}_q$, reduced modulo $q$) and $\odot$ is the element-wise product. Three kinds of matrices recur:
 \begin{itemize}
     \item \textbf{Vandermonde matrices} $V_{kj}=x_k^{\,j}$ map a coefficient vector to the values at the points $x_k$; they are invertible when the points are distinct (interpolation).
     \item \textbf{Scaled unitary matrices}: $U$ with $U^HU=nI$, so $U^{-1}=\frac1nU^H$. The DFT and the CKKS encoding matrix are of this kind, which is why their inverses cost the same as the forward maps.
@@ -190,6 +135,6 @@ Vectors are columns, $\mathbf{u}^T$ is the transpose and $\mathbf{u}^H=\overline
 \begin{itemize}
     \item $x\samplefrom S$ samples $x$ uniformly from a finite set $S$; $x\leftarrow\chi$ samples from a distribution $\chi$.
     \item The \emph{discrete Gaussian} $D_{\sigma}$ over $\mathbb{Z}$ gives $x$ probability proportional to $e^{-x^2/2\sigma^2}$; its samples are small (almost always below $6\sigma$). The \emph{ternary} distribution samples from $\{-1,0,1\}$ (possibly with a fixed number $h$ of non-zero entries, the \emph{Hamming weight}).
-    \item A sum of $k$ independent samples of width $\sigma$ has width $\sigma\sqrt k$; this ``square-root growth'' is why noise grows much more slowly than the worst-case bounds suggest.
+    \item A sum of $k$ independent samples of standard deviation $\sigma$ has standard deviation $\sigma\sqrt k$; this ``square-root growth'' is why noise grows much more slowly than the worst-case bounds suggest.
     \item A function is \emph{negligible} in the security parameter $\lambda$ if it vanishes faster than any $1/\mathrm{poly}(\lambda)$. Two distributions are \emph{computationally indistinguishable} if no efficient algorithm tells their samples apart with more than negligible advantage. ``$\lambda$-bit security'' means that the best known attack costs about $2^\lambda$ operations; CKKS parameters target $\lambda=128$.
 \end{itemize}

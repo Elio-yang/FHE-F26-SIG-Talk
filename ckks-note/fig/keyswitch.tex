@@ -1,0 +1,26 @@
+\begin{tikzpicture}[font=\footnotesize,>=Stealth,
+  op/.style={stage,minimum width=1.68cm,minimum height=1.18cm,font=\footnotesize,inner sep=2pt},
+  ntt/.style={op,text=domcolor},bc/.style={op,text=errorcolor}]
+  \node (d) at (0,0) {$\ntt d$};
+  \node[ntt] (i1) at (1.4,0) {INTT};
+  \node[bc] (b1) at (3.55,0) {BConv\\per digit};
+  \node[ntt] (n1) at (5.7,0) {NTT\\new rows};
+  \node[op,text=toycolor] (km) at (8,0) {KeyMult\\two sums};
+  \node[ntt] (i2) at (10.3,0) {INTT\\$P$ rows};
+  \node[bc] (b2) at (12.45,0) {BConv\\$P$ to $Q_\ell$};
+  \node[ntt] (n2) at (14.6,0) {NTT\\subtract\\and scale};
+  \node (o) at (16.72,0) {$(\ntt k_0,\ntt k_1)$};
+  \foreach \a/\b in {d/i1,i1/b1,b1/n1,n1/km,km/i2,i2/b2,b2/n2,n2/o} \draw[flowarrow] (\a) -- (\b);
+  \node[text=toycolor] (key) at (8,1.56) {evaluation key $\evk$};
+  \draw[flowarrow,toycolor] (key) -- (km);
+  \foreach \x/\title in {3.55/ModUp,12.45/ModDown}{
+    \draw[decorate,decoration={brace,amplitude=4pt}] (\x-2.95,.75) -- (\x+2.95,.75)
+      node[midway,above=5pt,font=\small\bfseries] {\title};}
+  \draw[gray!60] (-.3,-.82) -- (16.85,-.82);
+  \foreach \x/\a/\b in {1.4/4/48,3.55/{2 calls}/{4 calls},5.7/8/192,
+                       8/{6 limbs}/{60 limbs},10.3/4/24,12.45/{2 calls}/{2 calls},14.6/8/96}{
+    \node at (\x,-1.18) {\a};
+    \node at (\x,-1.77) {\b};}
+  \node[left] at (.6,-1.18) {\textbf{Toy}};
+  \node[left] at (.6,-1.77) {\textbf{48 limbs}};
+\end{tikzpicture}

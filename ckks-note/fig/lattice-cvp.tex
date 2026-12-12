@@ -1,0 +1,12 @@
+\begin{tikzpicture}[x=1cm,y=1cm, font=\small]
+  \foreach \i in {0,...,4} \foreach \j in {0,...,3}
+    \node[latticepoint] at (1.4*\i+0.34*\j,1.25*\j) {};
+  \draw[flowarrow,toycolor] (0,0) -- (1.4,0) node[midway,below] {$\mathbf b_1$};
+  \draw[flowarrow,toycolor] (0,0) -- (0.34,1.25) node[midway,left] {$\mathbf b_2$};
+  \coordinate (v) at (3.48,2.50);
+  \coordinate (t) at (3.96,2.11);
+  \draw[errorcolor,thick,dashed] (t) -- (v);
+  \fill[toycolor] (v) circle (2.6pt) node[above=3pt] {nearest $\mathbf v$};
+  \node[target] at (t) {};
+  \node[below right,errorcolor] at (t) {target $\mathbf t$};
+\end{tikzpicture}

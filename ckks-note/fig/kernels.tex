@@ -1,0 +1,45 @@
+\begin{tikzpicture}[font=\footnotesize,>=Stealth,
+    title/.style={anchor=west,font=\small\bfseries},
+    info/.style={anchor=west,text width=3.85cm,align=left}]
+  \newcommand{\limbgrid}{%
+    \foreach \i in {0,...,3}{
+      \node[left] at (-.03,-.44*\i-.22) {$q_\i$};
+      \foreach \j in {0,...,7}
+        \draw[black!35] (.44*\j,-.44*\i) rectangle ++(.44,-.44);}}
+  \node[title] at (-.6,.43) {(a) Element-wise product};
+  \fill[toycolor!75] (.88,-.44) rectangle ++(.44,-.44);
+  \limbgrid
+  \node[info] at (3.62,-.86) {Each word uses only the matching word of the other operand.\\[2pt] $c_{ik}=a_{ik}b_{ik}\bmod q_i$};
+  \begin{scope}[shift={(9.1,0)}]
+    \node[title] at (-.6,.43) {(b) NTT or INTT};
+    \fill[domcolor!12] (0,-.44) rectangle ++(3.52,-.44);
+    \foreach \j in {0,4} \fill[domcolor!60] (.44*\j,-.44) rectangle ++(.44,-.44);
+    \limbgrid
+    \draw[<->,domcolor,thick] (.22,-.6) to[bend left=32] (1.98,-.6);
+    \node[info] at (3.62,-.86) {A butterfly combines two entries of one limb. The highlighted pair is four positions apart.};
+  \end{scope}
+  \begin{scope}[shift={(0,-2.92)}]
+    \node[title] at (-.6,.43) {(c) Basis conversion};
+    \fill[errorcolor!40] (1.32,0) rectangle ++(.44,-1.76);
+    \limbgrid
+    \foreach \i in {0,1}{
+      \node[left] at (-.03,-2.52-.44*\i) {$p_\i$};
+      \foreach \j in {0,...,7}
+        \draw[black!35,fill=archcolor!9] (.44*\j,-2.3-.44*\i) rectangle ++(.44,-.44);}
+    \fill[errorcolor!40] (1.32,-2.3) rectangle ++(.44,-.88);
+    \draw[flowarrow,errorcolor] (1.54,-1.78) -- (1.54,-2.28);
+    \node[info] at (3.62,-1.4) {One coefficient uses a column of source residues. Each target prime supplies a different row of weights.};
+  \end{scope}
+  \begin{scope}[shift={(9.1,-2.92)}]
+    \node[title] at (-.6,.43) {(d) Automorphism};
+    \fill[archcolor!15] (0,-.88) rectangle ++(3.52,-.44);
+    \limbgrid
+    \foreach \j/\k in {0/2,1/7,2/4,3/1,4/6,5/3,6/0,7/5}{
+      \node at (.44*\j+.22,-1.1) {$\j$};
+      \draw[black!35,fill=archcolor!12] (.44*\j,-2.3) rectangle ++(.44,-.44);
+      \node at (.44*\j+.22,-2.52) {$\k$};}
+    \draw[flowarrow,archcolor] (1.1,-1.32) -- (1.1,-1.84) -- (.22,-1.84) -- (.22,-2.3);
+    \node[left] at (-.03,-2.52) {$q_2'$};
+    \node[info] at (3.62,-1.4) {Labels track the original NTT indices. For $g=5$ and $N=8$, output 0 reads input 2. All limbs use this same permutation.};
+  \end{scope}
+\end{tikzpicture}

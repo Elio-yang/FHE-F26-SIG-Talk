@@ -1,0 +1,30 @@
+\begin{tikzpicture}
+\begin{loglogaxis}[
+    width=0.87\linewidth, height=7.45cm,
+    xmin=0.125, xmax=32, ymin=0.25, ymax=32,
+    log basis x=2, log basis y=2,
+    xtick={0.125,0.25,0.5,1,2,4,8,16,32},
+    xticklabels={$\frac18$,$\frac14$,$\frac12$,1,2,4,8,16,32},
+    ytick={0.25,0.5,1,2,4,8,16,32},
+    yticklabels={$\frac14$,$\frac12$,1,2,4,8,16,32},
+    xlabel={arithmetic intensity (core IMAD per byte of global-memory traffic)},
+    ylabel={achieved TOPS (core IMAD)},
+    tick label style={font=\footnotesize}, label style={font=\footnotesize},
+    grid=major, grid style={gray!20},
+    legend style={at={(.5,1.03)},anchor=south,draw=none,font=\footnotesize,
+                  /tikz/every even column/.append style={column sep=8pt}},
+    legend columns=4,clip=true]
+  % roofs: compute 14.95 TOPS; L2 6 TB/s; DRAM 1.8 TB/s
+  \addplot[forget plot,very thick, black, domain=0.125:32, samples=200] {min(14.95, 6*x)};
+  \addplot[forget plot,thick, black, dashed, domain=0.125:32, samples=200] {min(14.95, 1.8*x)};
+  % kernel classes: (GOP / GB, GOP / ms)
+  \addplot[only marks, mark=*, mark size=2.6pt, blue!70!black] coordinates {(1.3125,3.962)};
+  \addplot[only marks, mark=diamond*, mark size=3.2pt, ForestGreen!70!black] coordinates {(1.4286,3.2)};
+  \addplot[only marks, mark=square*, mark size=2.4pt, red!70!black] coordinates {(0.2903,0.818)};
+  \addplot[only marks, mark=star, mark size=4pt, very thick, violet] coordinates {(0.717,1.727)};
+  \legend{NTT,BConv,Element-wise and automorphism,Whole bootstrap}
+  \node[font=\footnotesize, anchor=south, rotate=29] at (axis cs:0.23,1.62) {L2 6\,TB/s};
+  \node[font=\footnotesize, anchor=north, rotate=29] at (axis cs:4.5,7.4) {DRAM 1.8\,TB/s};
+  \node[font=\footnotesize, anchor=south] at (axis cs:12,15.5) {14.95 TOPS};
+\end{loglogaxis}
+\end{tikzpicture}

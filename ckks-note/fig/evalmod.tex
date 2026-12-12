@@ -1,0 +1,18 @@
+\begin{tikzpicture}[x=4.3cm,y=3cm,font=\footnotesize]
+  \foreach \i in {-1,0,1}{
+    \fill[ForestGreen!10] (\i-0.10,-0.5) rectangle (\i+0.10,0.5);
+    \draw[gray!35] (\i,-0.5) -- (\i,0.5);
+    \draw[blue!75!black,thick] (\i-0.5,-0.5) -- (\i+0.5,0.5);
+  }
+  \draw[gray,->] (-1.55,0) -- (1.64,0) node[right] {$y$};
+  \foreach \i in {-1.5,-1,-0.5,0,0.5,1,1.5}
+    \node[below] at (\i,-0.52) {$\i$};
+  \foreach \v in {-0.5,0,0.5}
+    \node[left] at (-1.55,\v) {$\v$};
+  \draw[red!75!black,very thick,domain=-1.5:1.5,samples=201]
+    plot (\x,{sin(360*\x)/(2*pi)});
+  \draw[blue!75!black,thick] (-1.44,0.68) -- ++(0.18,0) node[right,black] {centered remainder};
+  \draw[red!75!black,very thick] (-0.33,0.68) -- ++(0.18,0) node[right,black] {scaled sine};
+  \fill[ForestGreen!15] (0.53,0.625) rectangle (0.71,0.735);
+  \node[right] at (0.71,0.68) {near an integer};
+\end{tikzpicture}

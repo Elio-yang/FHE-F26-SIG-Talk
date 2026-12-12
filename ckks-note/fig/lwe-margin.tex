@@ -1,0 +1,12 @@
+\begin{tikzpicture}[x=0.275cm,y=1cm,font=\footnotesize]
+  \fill[blue!7] (0,0) rectangle (24.25,0.54);
+  \fill[ForestGreen!10] (24.25,0) rectangle (48.5,0.54);
+  \node at (12.125,0.27) {decode to 2};
+  \node at (36.375,0.27) {decode to 3};
+  \draw[gray] (0,0) -- (48.5,0);
+  \foreach \x/\v in {0/36.375,12.125/48.5,24.25/60.625,36.375/72.75,48.5/84.875}{
+    \draw[gray] (\x,0) -- (\x,-0.10) node[below,black] {$\v$};}
+  \foreach \x in {0,24.25,48.5} \draw[gray] (\x,0) -- (\x,0.54);
+  \foreach \x/\v in {9.625/46,36.625/73}{
+    \draw[toycolor,<-] (\x,0.54) -- (\x,0.79) node[above] {$v=\v$};}
+\end{tikzpicture}

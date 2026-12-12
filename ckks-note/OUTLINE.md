@@ -1,52 +1,57 @@
-# CKKS for Computer Architects — outline
+# CKKS for Computer Architects
 
-Tutorial notes that follow `fhe-gpu-yang.pptx` and the crypto notes (`crypto-notes/tex/{lwe,crt,ntt,ckks}.tex`),
-with cost/bound data from the published papers (Cheddar, Theodosian, 100x, Cerium) and the cheddar-fhe source.
-Style rules: only published references; no colour boxes (indented blocks); value-free definitions.
-Notation follows `crypto-notes/macro.tex`.
+The [tutorial](main.pdf) follows a small encrypted dot product from complex slots to modular arithmetic and GPU kernels. The toy parameters and deterministic randomness are for teaching only.
 
-## Running example (used in every chapter)
+## Run the examples
 
-| item | toy value | real value (Cheddar / Cerium) |
+- `make toy` regenerates the LaTeX tables, macros, JSON and C++ fixtures in `gen/`. Use Python 3.9 or newer. The examples use only the standard library.
+- `make test` regenerates the examples, runs the Python arithmetic checks and tests the CUDA listings sequentially on a CPU with a C++17 compiler supporting 128-bit integers. This checks indexing and arithmetic. GPU execution and performance need separate tests.
+- `make` builds `main.pdf` with TeX Live, latexmk and minted. The [Makefile](Makefile) keeps intermediates in `tmp/`.
+
+Start with [run_example](code/toy_ckks.py) to see the computation. [ckks.py](code/ckks.py) implements the arithmetic and [export_toy.py](code/export_toy.py) formats the results. Edit the generators to change a table. The [Python tests](code/test_ckks.py) and [C++ tests](code/test_kernels.cpp) check the same conventions.
+
+## Running example
+
+| Parameter | Toy example | Larger configurations in the notes |
 | --- | --- | --- |
-| ring degree N | 8 (4 complex slots) | 2^16 (32,768 slots) |
-| messages | z1 = (1,2,3,4), z2 = (5,6,7,8) | up to 32,768 numbers |
-| chain Q_3 | q0 · q1 · q2 · q3 (q0 ≈ 2^16, q1..q3 ≈ 2^10, all ≡ 1 mod 16) | 48–51 primes < 2^31 |
-| special P | p0 · p1 (≈ 2^13 each) | 12–13 primes |
-| scale Δ | 2^10 | 2^28–2^40 |
-| dnum / α | 2 digits of 2 primes | dnum 4, α 12–13 |
-| secret, noise | ternary s, small e | ternary s (HW 2^15 or sparse), e ~ D(σ≈3.2) |
+| Ring degree and capacity | 8, 4 complex slots | 65,536, 32,768 complex slots |
+| Chain | 65,537 × 1,153 × 977 × 1,009 | 48 or 51 limbs in the benchmark examples |
+| Special primes | 8,737 and 8,753 | 12 or 13 primes |
+| Initial scale | 1,024 | Depends on the preset |
+| Top-level digits | Two groups of two primes | Four groups of up to 12 or 13 primes |
 
-Computation traced end-to-end: z1 + z2 = (6,8,10,12); z1 ⊙ z2 = (5,12,21,32) (HMult → relin → rescale, level 3 → 2);
-⟨z1,z2⟩ = 70 via two rotate-and-adds (Rot by 2, Rot by 1); mean = 70 · 0.25 = 17.5 (PMult → rescale, level 2 → 1);
-then bootstrapping: drop to level 0, ModRaise to Q_3 (shows m + q0·I), CoeffToSlot / EvalMod / SlotToCoeff simulated in the clear.
-All numbers come from `code/toy_ckks.py`, which writes `gen/*.tex`.
+For inputs (1, 2, 3, 4) and (5, 6, 7, 8), the sum targets (6, 8, 10, 12). The product targets (5, 12, 21, 32).
 
-## Structure
+| Step | Level | Ideal output |
+| --- | --- | --- |
+| Encrypt both vectors | 3 | The two inputs |
+| Tensor product, relinearization, rescale | 2 | (5, 12, 21, 32) |
+| Rotate and add by two, then by one | 2 | 70 in every slot |
+| Multiply by 1/4 and rescale | 1 | 17.5 |
+| Multiply by 1/32 and rescale | 0 | 0.546875 |
 
-1. **Notation, conventions and parameters** — notation table, conventions (words, limbs, NTT order, op/B), toy vs. real parameters, the running example.
-   **Why FHE, and why it is expensive** — in-use data; 100× data expansion; kernel chains; bootstrapping; latency table (RTX 4090: HAdd 48 µs, HMult 533 µs, HRot 476 µs, Rescale 68 µs, Boot 31.6 ms).
-2. **Lattices, LWE and Ring-LWE**
-   - modular arithmetic in hardware words; lattices, SVP/CVP; LWE (toy mod 17); Regev-style encryption; small secret / small noise
-   - polynomial ring R_q, negacyclic convolution (toy N=4, q=17); RLWE as a negacyclic matrix; why rings.
-3. **CRT and RNS**
-   - CRT (formal), RNS limbs, L × N layout; reconstruction and why FHE avoids it
-   - fast base conversion (BConv): formula, the u·Q slack, BConv as a small GEMM; running example primes.
-4. **NTT**
-   - roots of unity, q ≡ 1 (mod 2N); negacyclic NTT/INTT; butterflies (CT forward, GS inverse), bit reversal
-   - double-CRT (coefficient vs evaluation representation); modular reduction (Barrett / Montgomery / Shoup)
-   - CUDA: element-wise mul_mod, one NTT stage; memory passes and L2 bound; the four kernel types.
-5. **CKKS setup: parameters, encoding, keys, encryption** (running example from here on)
-   - parameter set, modulus chain, ciphertext tensor 2 × (ℓ+1) × N, sizes; *domain map* (slot / coeff / RNS-coeff / RNS-NTT)
-   - encoding (canonical embedding, slot order by powers of 5, special FFT) — toy encode of z1, z2
-   - KeyGen (sk, pk, rlk, Galois keys, hybrid key format with P and dnum); Enc / Dec in RNS-NTT form — toy limbs.
-6. **Homomorphic operations**
-   - CAdd / PAdd / PMult / constant mult — toy z1 + z2
-   - CMult tensor (d0, d1, d2)
-   - key switching (the core): gadget idea, hybrid KS = ModUp → KeyMult → ModDown, domain transitions, toy digits, cost (NTT count, key bytes, dnum trade-off), CUDA (BConv, KeyMult)
-   - Relin; Rescale (RNS formula, INTT last limb, NTT for each other prime) — toy level 3 → 2, decode (5,12,21,32); CUDA
-   - rotation: automorphism X → X^{5^k}, permutation in NTT domain, Galois key, rotate-and-sum → 70; hoisting; CUDA
-   - level / scale management; PMult by 0.25 + rescale → 17.5; per-operation summary table (formula, kernels, #NTT, bytes, bound, latency).
-7. **Bootstrapping** — ModRaise (toy m + q0·I), CoeffToSlot (homomorphic DFT, diagonals + BSGS), EvalMod (scaled sine, Chebyshev + double angle; toy in the clear), SlotToCoeff; level budget; cost breakdown (NTT 6.7 ms, BConv 3.0 ms, rest 20 ms, 53 GB moved).
-8. **CKKS on GPUs** — roofline (all memory-bound), sizes of ciphertexts/keys/weights, optimizations (fusion, 32-bit words, on-the-fly twiddles, key reuse/hoisting, dnum), multi-GPU (limb partitioning, IBKS / OAKS), takeaways.
-- **Appendix A**: full toy-example reference tables. **Appendix B**: how the CUDA snippets are tested on a CPU.
+ModRaise lifts both ciphertext components. The script then decrypts to illustrate CoeffToSlot, EvalMod and SlotToCoeff in the clear. It keeps fractional coefficient errors visible. This model does not produce a refreshed ciphertext.
+
+## Reading guide
+
+| Section | Question | Source |
+| --- | --- | --- |
+| 1–2 | What does FHE compute and what does it cost? | [Introduction](tex/intro.tex) |
+| 3 | Which ring and roots do we use? | [Mathematics](tex/math.tex) |
+| 4 | What does the secret cancel in LWE and Ring-LWE? | [Lattices](tex/lattice.tex), [LWE examples](code/toy_lwe.py) |
+| 5 | Which integer does fast BConv carry to a new prime? | [CRT and RNS](tex/crt.tex), [CRT examples](code/toy_crt.py) |
+| 6 | Why do odd roots give the correct wraparound sign? | [NTT](tex/ntt.tex), [CUDA listings](code/kernels/) |
+| 7 | How do complex slots, coefficients and NTT rows differ? | [CKKS setup](tex/ckks-setup.tex) |
+| 8 | Why do products and rotations need key switching? | [Operations](tex/ckks-ops.tex) |
+| 9 | Why does lifting the modulus leave multiples of the old modulus? | [Bootstrapping](tex/bootstrap.tex) |
+| 10 | Which operations move data across limbs or devices? | [GPU costs](tex/gpu.tex) |
+| A–C | How can I reproduce the values and read the Cheddar sketch? | [Examples and CPU tests](tex/appendix.tex) |
+| D | When does LWE rounding fail, and how does CKKS slot error grow? | [Noise analysis](tex/noise.tex), [LWE margins](gen/tab-lwe-noise.tex), [CKKS errors](gen/tab-noise.tex) |
+
+## Figures and code listings
+
+The chapters include editable TikZ files from [fig/](fig/). The rescaling plot and rotate-and-add figure read the same generated values as the appendices. CUDA listings include the tested kernel files directly. The shared minted style and source headers are in [main.tex](main.tex).
+
+## Editorial conventions
+
+Keep the architecture perspective and use the notation in [macro.tex](macro.tex). Prefer published references, value-free definitions, and numbered examples with indented text and unboxed architecture notes. Distinguish the 48-limb Cheddar benchmark from the 47-limb top level of its `bootparam_40` preset. In the toy model one rescale drops one prime. Real presets can change several limbs per level.
