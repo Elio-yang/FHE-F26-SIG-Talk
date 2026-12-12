@@ -4,7 +4,7 @@
 \subsection{Regev-style LWE encryption and the rounding margin}\label{app:lwe-noise}
 Use the two schemes of Section~\ref{sec:lwe-enc}, with message $\mu\in\{0,\ldots,t-1\}$ and $m$ public samples. In both schemes the secret cancels the linear term, leaving
 \[
- v\equiv\Delta\mu+\nu\pmod q,\qquad
+ v\equiv\signalterm{\Delta\mu}+\errorterm{\nu}\pmod q,\qquad
  \Delta=\lfloor q/t\rfloor,\qquad \delta=q/t-\Delta.
 \]
 The decoder rounds $tv/q$ to the nearest integer and reduces modulo $t$. Its ideal center for $\mu$ is $q\mu/t$, whereas the encoder starts at $\Delta\mu$. The offset between them matters when $t$ does not divide $q$. For some integer $k$,
@@ -13,12 +13,12 @@ The decoder rounds $tv/q$ to the nearest integer and reduces modulo $t$. Its ide
 \]
 The term $-kt$ disappears modulo $t$. A displacement of magnitude less than $R=q/(2t)$ stays strictly inside the rounding interval. Equality is a tie. Thus $R-|\nu-\delta\mu|$ is the remaining margin on this lift. A sufficient noise budget valid for every message is $|\nu|<T=R-(t-1)\delta$.
 
-\textbf{Secret key.} Subtracting $\langle\mathbf a,\mathbf s\rangle$ from $b$ leaves exactly one error $\nu=e$. If $|e|\le B_e<T$, every message decodes correctly. For a centered error with variance $\sigma_e^2$, the standard deviation of $\nu$ is $\sigma_e$ regardless of the dimension $n$.
+\textbf{Secret key.} Subtracting $\langle\mathbf a,\mathbf s\rangle$ from $b$ leaves exactly one error $\errorterm{\nu=e}$. If $|e|\le B_e<T$, every message decodes correctly. For a centered error with variance $\sigma_e^2$, the standard deviation of $\nu$ is $\sigma_e$ regardless of the dimension $n$.
 
 \textbf{Public key.} Write $S=\{i:r_i=1\}$ and $w=|S|$. The same subtraction now cancels a sum of public equations,
 \[
  c_2-\langle\mathbf c_1,\mathbf s\rangle
- \equiv\Delta\mu+\underbrace{\sum_{i\in S}e_i+e'}_{\nu}\pmod q.
+ \equiv\signalterm{\Delta\mu}+\errorterm{\underbrace{\sum_{i\in S}e_i+e'}_{\nu}}\pmod q.
 \]
 This is the subset-sum construction of Regev~\cite{lwe-regev05} with the additional fresh error $e'$ used in these notes. If every error is bounded by $B_e$, then $|\nu|\le(w+1)B_e\le(m+1)B_e$. For fixed $S$ independent of the errors, averaging over fresh keys and encryptions with independent centered errors of variance $\sigma_e^2$ gives
 \[
@@ -50,7 +50,7 @@ Two checks matter for CKKS. Can the client recover the intended signed coefficie
 Let $z$ be the exact slot vector at the current step and $\Delta$ its current scale. Write
 \[
   p^*=\sigma^{-1}(\Delta z_{\rm full}),\qquad
-  v=p^*+\eta,\qquad
+  v=\signalterm{p^*}+\errorterm{\eta},\qquad
   B=\|\eta\|_\infty,\qquad
   E=\max_{j<n}|\Decode(v;\Delta)_j-z_j|,\quad n=N/2 .
 \]
@@ -102,7 +102,7 @@ This explains why choosing $P$ at least as large as the largest digit helps. The
  \eta'=\eta/q-(r_0+r_1s)/q,\qquad
  B'\le B/q+(1+h_s)/2,\qquad E'\le E+\frac{N(1+h_s)}{2\Delta'} .
 \]
-The old error and scale shrink together. Only the rounding term is new. In the table, rescaling reduces $B$ from about $55{,}675$ to $56$, yet $E$ increases slightly.
+The old \errorterm{error} and \textcolor{archcolor}{scale} shrink together. Only the rounding term is new. In the table, rescaling reduces $B$ from about $55{,}675$ to $56$, yet $E$ increases slightly.
 
 \begin{table}[htbp]
 \centering\small

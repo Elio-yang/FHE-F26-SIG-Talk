@@ -71,10 +71,10 @@ A polynomial in CKKS is always in one of four representations:
 \begin{tabular}{@{}llll@{}}
 \toprule
 \textbf{representation} & \textbf{content} & \textbf{shape} & \textbf{used for} \\ \midrule
-\textcolor{red!70!black}{slots} & message $z\in\mathbb{C}^{N/2}$ & $N/2$ complex & unpacked user data \\
-\textcolor{orange!80!black}{coefficients} & $p\in\mathcal{R}$, integers $<Q$ (big) & $N$ big integers & client encoding and decoding \\
-\textcolor{blue!70!black}{RNS-coefficient} & $p_j\bmod q_i$ & $(\ell+1)\times N$ words & BConv: ModUp, ModDown, Rescale, ModRaise \\
-\textcolor{ForestGreen!70!black}{RNS-NTT (evaluation)} & $p(\psi_i^{2k+1})\bmod q_i$ & $(\ell+1)\times N$ words & everything else \\ \bottomrule
+\textcolor{errorcolor}{slots} & message $z\in\mathbb{C}^{N/2}$ & $N/2$ complex & unpacked user data \\
+\textcolor{domcolor}{coefficients} & $p\in\mathcal{R}$, integers $<Q$ (big) & $N$ big integers & client encoding and decoding \\
+\textcolor{toycolor}{RNS-coefficient} & $p_j\bmod q_i$ & $(\ell+1)\times N$ words & BConv: ModUp, ModDown, Rescale, ModRaise \\
+\textcolor{archcolor}{RNS-NTT (evaluation)} & $p(\psi_i^{2k+1})\bmod q_i$ & $(\ell+1)\times N$ words & everything else \\ \bottomrule
 \end{tabular}
 \end{center}
 
@@ -137,7 +137,7 @@ For $z\in\mathbb{C}^{N/2}$, let $z_{\mathrm{full}}\in\mathbb{C}^N$ be $z$ extend
 \]
 \end{definition}
 
-Here $\sigma^{-1}$ acts on conjugate-symmetric vectors via the real extension of the embedding. Because the full evaluation matrix $\sigma/\sqrt N$ is unitary, $\sigma^{-1}=\frac1N\sigma^{*}$ (conjugate transpose); with $z_{\mathrm{full}}$ arranged in the root order of $\sigma$ (value $z_j$ at $\rho_j$ and $\overline{z_j}$ at $\overline{\rho_j}$), the inverse has the closed form $p_k=\frac{2}{N}\,\mathrm{Re}\sum_j \Delta z_j\rho_j^{-k}$, and it is computed with an $O(N\log N)$ complex FFT (the ``special FFT''~\cite{ckks-boot}). Note that this FFT over $\mathbb{C}$ and the NTT over $\mathbb{Z}_{q_i}$ are \emph{different transforms} with different jobs: the FFT is part of the \emph{encoding} (it defines what a slot is), while the NTT is an implementation detail of polynomial \emph{multiplication}. A CKKS slot is not an NTT coordinate.
+Here $\sigma^{-1}$ acts on conjugate-symmetric vectors via the real extension of the embedding. Because the full evaluation matrix $\sigma/\sqrt N$ is unitary, $\sigma^{-1}=\frac1N\sigma^{*}$ (conjugate transpose); with $z_{\mathrm{full}}$ arranged in the root order of $\sigma$ (value $z_j$ at $\rho_j$ and $\overline{z_j}$ at $\overline{\rho_j}$), the inverse has the closed form $p_k=\frac{2}{N}\,\mathrm{Re}\sum_j \Delta z_j\rho_j^{-k}$, and it is computed with an $O(N\log N)$ complex FFT (the ``special FFT''~\cite{ckks-boot}). Note that this FFT over $\mathbb{C}$ and the NTT over $\mathbb{Z}_{q_i}$ are \emph{different transforms} with different jobs: the FFT is part of the \keyterm{encoding} (it defines what a slot is), while the NTT is an implementation detail of polynomial \keyterm{multiplication}. A CKKS slot is not an NTT coordinate.
 
 \workedexample{Encoding $z_1$ and $z_2$ ($N=8$)}{%
 Slots sit at $\rho_j=\zeta^{5^j\bmod16}$, i.e., at the powers $\toyslotexp$ of $\zeta$. Encoding without and with the scale $\Delta=2^{10}$:
@@ -186,7 +186,7 @@ Secret-key encryption: sample $a$ uniform and $e\leftarrow\chi_e$ and output $(c
 Decryption at level $\ell$: \ $\Dec_{s}(c_0,c_1)=c_0+c_1s \bmod Q_\ell$.
 \end{definition}
 
-(Cheddar's client interface, which is meant for testing, uses the secret-key form.) Public-key encryption gives $c_0+c_1s=p+(eu+e_0+e_1s)$ modulo $Q_L$, while secret-key encryption gives $p+e$. Both yield the plaintext plus a small noise, and $\Decode(\Dec(\ct);\Delta)\approx z$.
+(Cheddar's client interface, which is meant for testing, uses the secret-key form.) Public-key encryption gives $c_0+c_1s=\signalterm{p}+\errorterm{(eu+e_0+e_1s)}$ modulo $Q_L$, while secret-key encryption gives $\signalterm{p}+\errorterm{e}$. Both yield the plaintext plus a small noise, and $\Decode(\Dec(\ct);\Delta)\approx z$.
 
 \domain With $\ntt{b},\ntt{a}$ (the key) and $\ntt{p}$ (the plaintext) already in NTT form, and $u,e_0,e_1$ NTT'd right after sampling, encryption is
 \[

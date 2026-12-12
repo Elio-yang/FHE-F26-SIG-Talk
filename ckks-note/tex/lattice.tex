@@ -88,7 +88,7 @@ Without noise ($\mathbf{b}=(12,9,4)$), two equations give $\mathbf{s}=(6,9)$ imm
 \end{figure}
 
 \subsection{Encryption from LWE}\label{sec:lwe-enc}
-\textbf{Encoding the message in the top bits.} To encrypt $m\in\mathbb{Z}_t$ for a plaintext modulus $t\ll q$, scale it to the top of $\mathbb{Z}_q$ with $\Delta=\lfloor q/t\rfloor$ and add it to an LWE sample. Decryption removes $\langle\mathbf{a},\mathbf{s}\rangle$, leaving $v=\Delta m+e$, and rounds:
+\textbf{Encoding the message in the top bits.} To encrypt $m\in\mathbb{Z}_t$ for a plaintext modulus $t\ll q$, scale it to the top of $\mathbb{Z}_q$ with $\Delta=\lfloor q/t\rfloor$ and add it to an LWE sample. Decryption removes $\langle\mathbf{a},\mathbf{s}\rangle$, leaving $v=\signalterm{\Delta m}+\errorterm{e}$, and rounds:
 \begin{equation}\label{eq:lwe-decode}
 m=\Big\lfloor\frac{t}{q}\,v\Big\rceil\bmod t,\qquad\text{which is correct whenever}\quad |e-\delta m|<\frac{q}{2t},\quad \delta=\frac qt-\Big\lfloor\frac qt\Big\rfloor\in[0,1).
 \end{equation}
@@ -126,7 +126,7 @@ Parameters $n,m,q,t,\chi$; $\Delta=\lfloor q/t\rfloor$.
 \end{definition}
 The random vector $\mathbf{r}$ selects public samples to add. In the security argument, enough samples are needed for this subset sum to hide the message. The example below resamples until at least two rows are selected to illustrate noise accumulation. Decryption gives
 \[
-v=\mathbf{r}^T(\mathbf{A}\mathbf{s}+\mathbf{e})+e'+\Delta\mu-\mathbf{r}^T\mathbf{A}\mathbf{s}=\Delta\mu+\underbrace{\mathbf{r}^T\mathbf{e}+e'}_{\tilde e}.
+v=\mathbf{r}^T(\mathbf{A}\mathbf{s}+\mathbf{e})+e'+\Delta\mu-\mathbf{r}^T\mathbf{A}\mathbf{s}=\signalterm{\Delta\mu}+\errorterm{\underbrace{\mathbf{r}^T\mathbf{e}+e'}_{\tilde e}}.
 \]
 \textbf{Noise with a public key.} If every noise term is bounded by $B$, then $|\tilde e|\le(m+1)B$ in the worst case. For independent centered errors of standard deviation $\sigma_e$, fixing $\mathbf r$ gives standard deviation $\sigma_e\sqrt{\|\mathbf r\|_0+1}$, where $\|\mathbf r\|_0$ counts the selected samples. Equation~\eqref{eq:lwe-decode} gives the sufficient condition $|\tilde e-\delta\mu|<q/(2t)$. Appendix~\ref{app:lwe-noise} compares the two schemes, including what changes when the same public key is reused.
 
@@ -187,7 +187,7 @@ $\Dec_s(c_0,c_1)$: $v=c_0+c_1s\bmod q$; output $\lfloor tv/q\rceil\bmod t$ coeff
 \end{definition}
 Here the small polynomial $u$ plays the role of $\mathbf{r}$: $(bu,au)$ is a fresh RLWE-looking pair. Decryption gives
 \[
-c_0+c_1s=-asu+eu+e_0+\Delta m+asu+e_1s=\Delta m+\underbrace{eu+e_0+e_1s}_{\text{noise}},
+c_0+c_1s=-asu+eu+e_0+\Delta m+asu+e_1s=\signalterm{\Delta m}+\errorterm{\underbrace{eu+e_0+e_1s}_{\text{noise}}},
 \]
 and the noise is small because $e,u,e_0,e_1,s$ all are: each coefficient of $eu$ or $e_1s$ is a sum of $N$ products of small numbers (a typical coefficient is $O(\sigma_e\sqrt N)$; the maximum over all $N$ coefficients is larger by a factor $\approx\sqrt{\log N}$).
 

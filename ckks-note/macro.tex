@@ -115,6 +115,16 @@
 \makeatother
 
 % ------------------------------------------------------------
+% Shared accents for prose, equations and the figures in fig/.
+% Keep the labels and typographic emphasis meaningful in grayscale.
+\definecolor{toycolor}{HTML}{1F4E9A}
+\definecolor{archcolor}{HTML}{1E7039}
+\definecolor{domcolor}{HTML}{A14E00}
+\definecolor{errorcolor}{HTML}{A32943}
+\newcommand{\keyterm}[1]{\textcolor{toycolor}{\emph{#1}}}
+\newcommand{\signalterm}[1]{\textcolor{toycolor}{#1}}
+\newcommand{\errorterm}[1]{\textcolor{errorcolor}{#1}}
+
 % Number worked examples locally. Short headings stay with the first lines.
 \newcounter{workedexample}[section]
 \renewcommand{\theworkedexample}{\thesection.\arabic{workedexample}}
@@ -125,10 +135,10 @@
 }{\end{adjustwidth}\par\addvspace{5pt}}
 \newcommand{\workedexample}[2]{%
   \refstepcounter{workedexample}%
-  \begin{aside}{Example~\theworkedexample}{#1}#2\end{aside}}
+  \begin{aside}{\textcolor{toycolor}{Example~\theworkedexample}}{#1}#2\end{aside}}
 \newcommand{\archnote}[2]{%
-  \begin{aside}{\normalfont\textsc{Architecture}}{#1}#2\end{aside}}
-\newcommand{\domain}{\textbf{Domain.}\xspace}
+  \begin{aside}{\textcolor{archcolor}{\normalfont\textsc{Architecture}}}{#1}#2\end{aside}}
+\newcommand{\domain}{\textcolor{domcolor}{\textbf{Domain.}}\xspace}
 
 % Important definitions and theorems: plain black frame, no colour.
 % ------------------------------------------------------------
@@ -148,10 +158,6 @@
   \end{sourcecode}}
 
 % Shared visual conventions for the vector figures in fig/.
-\definecolor{toycolor}{HTML}{1F4E9A}
-\definecolor{archcolor}{HTML}{1E7039}
-\definecolor{domcolor}{HTML}{A14E00}
-\definecolor{errorcolor}{HTML}{A32943}
 \tikzset{
   flowarrow/.style={-{Stealth[length=2mm]},semithick,black!75},
   stage/.style={draw=black!55,minimum height=1.1cm,

@@ -5,7 +5,7 @@ After the last rescale a ciphertext lives modulo $q_0$ alone: no prime is left f
 \subsection{What bootstrapping has to compute}
 \textbf{Why adding primes is insufficient.} Suppose a decryption gives $18$ before reduction modulo $17$. The intended coefficient is $1$. After lifting the two ciphertext components to a larger modulus, their sum under the secret can still be $18$. The new modulus makes room for more operations, but it also exposes the $17$ that decryption used to discard. The server must remove that multiple while keeping the result encrypted.
 
-In general $m=\cent{c_0+c_1s}{q_0}$. Lifting the two components gives a ciphertext whose decryption is $t=m+q_0I$. We want the displacement from the nearest integer in $t_j/q_0$ for each coefficient $j$. Ordinary CKKS multiplication acts independently on slots, each of which combines many coefficients. CoeffToSlot isolates the coefficients so a single polynomial can process them in parallel. SlotToCoeff then restores the original packing.
+In general $m=\cent{c_0+c_1s}{q_0}$. Lifting the two components gives a ciphertext whose decryption is $t=\signalterm{m}+\errorterm{q_0I}$. We want the displacement from the nearest integer in $t_j/q_0$ for each coefficient $j$. Ordinary CKKS multiplication acts independently on slots, each of which combines many coefficients. CoeffToSlot isolates the coefficients so a single polynomial can process them in parallel. SlotToCoeff then restores the original packing.
 
 \begin{definition}[Bootstrapping]
 Let $\ct\in\Rq{q_0}^2$ decrypt to $m=\cent{c_0+c_1s}{q_0}$ with $\|m\|_\infty\le\epsilon q_0$ for a small $\epsilon$. A bootstrapping procedure outputs $\ct'\in\Rq{Q_{\ell_{\rm out}}}^2$ at a level $\ell_{\rm out}>0$ that encrypts the same \emph{message}, $\Decode(\Dec_s(\ct');\Delta')\approx\Decode(m;\Delta)$, using public evaluation keys. In the order used here,
@@ -95,10 +95,10 @@ With $t$ from the ModRaise table ($n=4$), the slots after CoeffToSlot hold $(t_j
 \[
 w=\toyctwos .
 \]
-The nearest integers in the two channels are the overflows. Follow the imaginary part of slot 0. Coefficient $t_4=65538$ becomes $1+1/65537$. EvalMod should keep $1/65537$. Applying sine directly to a complex slot would mix its two channels, which is why we separate them first.}
+The nearest integers in the two channels are the overflows. Follow the imaginary part of slot 0. Coefficient $t_4=65538$ becomes $\errorterm{1}+\signalterm{1/65537}$. EvalMod should keep $\signalterm{1/65537}$. Applying sine directly to a complex slot would mix its two channels, which is why we separate them first.}
 
 \subsection{EvalMod}\label{sec:evalmod}
-Each real slot now holds $y=t/q_0=I+m/q_0$, and we want $m/q_0=y-\round{y}$: reduction modulo 1. It is not a polynomial, but when $|m|\ll q_0$ it is well approximated by a scaled sine.
+Each real slot now holds $y=t/q_0=\errorterm{I}+\signalterm{m/q_0}$, and we want $m/q_0=y-\round{y}$: reduction modulo 1. It is not a polynomial, but when $|m|\ll q_0$ it is well approximated by a scaled sine.
 
 \begin{definition}[$\EvalMod$]
 For $y=I+\varepsilon$ with $I\in\mathbb{Z}$ and $|\varepsilon|$ small, $\EvalMod$ evaluates, slot-wise and homomorphically, a polynomial $p$ with
@@ -151,7 +151,7 @@ $\ct_{w'}\leftarrow\ct_{\mathrm{re}}+i\cdot\ct_{\mathrm{im}}$ \tcp*{$i$ via $X^n
 \textbf{Variants.} When only $n'<N/2$ slots are used (sparse packing), the transforms shrink and the two halves can be packed into one ciphertext. \emph{SlotToCoeff-first} bootstrapping (in Cheddar's \texttt{stc\_first} preset) runs SlotToCoeff \emph{before} ModRaise, on the few limbs left at the bottom level where linear transforms are cheap, and ends with EvalMod with the message already in slots; Cheddar~v1.1 reports 14.74\,ms $\to$ 12.21\,ms on an RTX 5090 from this reordering~\cite{cheddar-repo}.
 
 \workedexample{Cleartext simulation of bootstrapping}{%
-The toy script lifts the ciphertext, decrypts it, and applies the two transforms and the polynomial in the clear. It keeps the fractional coefficients. The real parts change from $\toylvlzerodecre$ to $\toybootstrapdecre$. The largest change in a complex slot is about $\toybootchange$. This isolates approximation error. An encrypted bootstrap would also incur errors from the transforms, key switches and rescalings (Appendix~\ref{app:noise}).}
+The toy script lifts the ciphertext, decrypts it, and applies the two transforms and the polynomial \keyterm{in the clear}. It keeps the fractional coefficients. The real parts change from $\toylvlzerodecre$ to $\toybootstrapdecre$. The largest change in a complex slot is about $\toybootchange$. This isolates approximation error. An encrypted bootstrap would also incur errors from the transforms, key switches and rescalings (Appendix~\ref{app:noise}).}
 
 \subsection{Cost}
 \begin{table}[htbp]

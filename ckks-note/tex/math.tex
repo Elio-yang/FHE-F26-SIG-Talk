@@ -72,7 +72,7 @@ For $N$ a power of two and a modulus $q$,
 \]
 An element of $\Rq{q}$ is represented by its $N$ coefficients in $\mathbb{Z}_q$; addition is coefficient-wise modulo $q$, and multiplication is the polynomial product reduced by $X^N=-1$ and modulo $q$.
 \end{definition}
-There are two kinds of wrap-around: coefficients wrap modulo $q$, and degrees wrap at $N$ \emph{with a sign flip}. The product is therefore a \emph{negacyclic convolution}:
+There are two kinds of wrap-around: coefficients wrap modulo $q$, and degrees wrap at $N$ \keyterm{with a sign flip}. The product is therefore a \keyterm{negacyclic convolution}:
 \[
 (a\cdot b)_k=\sum_{i+j=k}a_ib_j-\sum_{i+j=k+N}a_ib_j,\qquad k=0,\dots,N-1.
 \]

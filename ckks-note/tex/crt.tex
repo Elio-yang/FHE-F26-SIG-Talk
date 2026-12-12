@@ -122,7 +122,7 @@ Applying $\phi$ to every coefficient gives the ring isomorphism
 \begin{definition}[RNS representation]
 For pairwise coprime moduli $\mathcal{C}=\{q_0,\dots,q_\ell\}$ with $Q_\ell=\prod_iq_i$, the RNS representation of $a\in\Rq{Q_\ell}$ is the tuple of \emph{limbs} $(a\bmod q_0,\dots,a\bmod q_\ell)\in\prod_i\Rq{q_i}$, each limb an array of $N$ residues.
 \end{definition}
-The polynomial is thus an $(\ell+1)\times N$ matrix of words: \emph{rows are limbs, columns are coefficients}. Addition and multiplication act on each row independently, with no carries between limbs. This \emph{residue number system} (RNS) representation is used by every modern CKKS implementation~\cite{ckks-rns}.
+The polynomial is thus an $(\ell+1)\times N$ matrix of words: \keyterm{rows are limbs, columns are coefficients}. Addition and multiplication act on each row independently, with no carries between limbs. This \emph{residue number system} (RNS) representation is used by every modern CKKS implementation~\cite{ckks-rns}.
 
 \workedexample{The plaintext $p_1$ of $z_1$ in RNS}{%
 Encoding $z_1=(1,2,3,4)$ in Section~\ref{sec:encode} yields the coefficient vector
@@ -150,7 +150,7 @@ Negative coefficients become $q_i-|a_j|$, so $-277$ is stored as $65537-277=6526
 \subsection{Basis conversion}\label{sec:bconv}
 \textbf{Which integer are we moving?} The residues $(2,3,2)$ modulo $(3,5,7)$ could describe $23$, $128$ or $-82$. All three give the same input, yet modulo $11$ their residues are $1$, $7$ and $6$. To ask for a new residue we must first choose a representative. Exact conversion might choose the unique $x\in[0,Q)$. Fast conversion chooses a convenient representative that we can compute one word at a time.
 
-Recall the three steps of CRT reconstruction. Scale each input residue, form the weighted sum $S=\sum_i y_i\Qhat{i}$, then reduce $S$ modulo $Q$. Fast BConv skips the last step. Instead of materializing the potentially thousand-bit $S$, it forms each dot product directly modulo a target prime $p_j$. We precompute the inverse weights and the residues of the weights once per basis pair.
+Recall the three steps of CRT reconstruction. Scale each input residue, form the weighted sum $S=\sum_i y_i\Qhat{i}$, then reduce $S$ modulo $Q$. Fast BConv \keyterm{skips the last step}. Instead of materializing the potentially thousand-bit $S$, it forms each dot product directly modulo a target prime $p_j$. We precompute the inverse weights and the residues of the weights once per basis pair.
 
 \begin{definition}[Fast basis conversion, $\BConv$]
 Let $\mathcal{C}=\{q_0,\dots,q_{r-1}\}$ with $Q=\prod q_i$, and $\mathcal{B}=\{p_0,\dots,p_{t-1}\}$. For $x$ given by its residues $x_i=x\bmod q_i$,
@@ -167,7 +167,7 @@ Each summand lies in $[0,Q)$, so $0\le S<rQ$. The quotient $u=\lfloor S/Q\rfloor
 The inverse weights are $(2,1,1)$. Scaling $(2,3,2)$ in the respective source moduli gives $(1,3,2)$. For one column the two ways of finishing are
 \[
 \begin{aligned}
-  S &= 1\cdot35+3\cdot21+2\cdot15 = 128 = 23+105,\\
+  S &= 1\cdot35+3\cdot21+2\cdot15 = 128 = \signalterm{23}+\errorterm{105},\\
   \text{exact}\quad &(128\bmod105)\bmod(11,13)=(1,10),\\
   \text{fast}\quad &\begin{pmatrix}2&10&4\\9&8&2\end{pmatrix}
        \begin{pmatrix}1\\3\\2\end{pmatrix}
@@ -176,7 +176,7 @@ The inverse weights are $(2,1,1)$. Scaling $(2,3,2)$ in the respective source mo
        \quad\text{row-wise modulo }(11,13).
 \end{aligned}
 \]
-To get the exact answer from the fast one, subtract $uQ$ modulo each target prime, here $u=1$. Computing that quotient is precisely the work the fast path avoids.}
+To get the exact answer from the fast one, subtract $\errorterm{uQ}$ modulo each target prime, here $u=1$. Computing that quotient is precisely the work the fast path avoids.}
 
 \textbf{Where can we afford this choice?} In ModUp the digit selector cancels multiples of the digit modulus in the message term. In ModDown a multiple of $P$ becomes an integer correction after division by $P$. Both affect the error budget (Appendix~\ref{app:noise}). Rescale and ModRaise in the toy example explicitly center a single limb. Even with $u=0$, choosing $-1$ or $q-1$ changes the result in another modulus.
 

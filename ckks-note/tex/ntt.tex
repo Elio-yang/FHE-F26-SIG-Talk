@@ -102,7 +102,7 @@ The roots of $X^N+1$ come in pairs $\pm x$ (since $\psi^{N}=-1$, $\psi^{2k+1+N}=
 \workedexample{One level of the recursion mod 17}{%
 $a=3+X+4X^2+2X^3$, so $a_e=3+4y$, $a_o=1+2y$. For the pair $\pm2$: $y=4$, $a_e(4)=2$, $a_o(4)=9$, so $a(2)=2+2\cdot9\equiv3$ and $a(-2)=a(15)=2-2\cdot9\equiv1$. For the pair $\pm8$: $y=13$, $a_e=4$, $a_o=10$, so $a(8)\equiv16$ and $a(-8)=a(9)\equiv9$. Together $\ntt{a}=(3,16,1,9)$.}
 
-The kernels here use the iterative form with the \emph{Cooley--Tukey} (CT) butterfly $(u,v)\mapsto(u+wv,\ u-wv)$ for the forward transform, which takes coefficients in natural order and leaves the evaluations in \emph{bit-reversed} order (Figure~\ref{fig:butterfly}), and the \emph{Gentleman--Sande} (GS) butterfly $(u,v)\mapsto(u+v,\ (u-v)w)$ for the inverse, which takes bit-reversed input and returns natural order~\cite{longa-naehrig}. The twist $\psi^j$ is folded into the twiddles, which are stored as $\psi^{\mathrm{bitrev}(i)}$. Since every element-wise operation is order-agnostic, data simply stays in bit-reversed order in the NTT domain; only the automorphism (Section~\ref{sec:rotation}) has to know about it.
+The kernels here use the iterative form with the \emph{Cooley--Tukey} (CT) butterfly $(u,v)\mapsto(u+wv,\ u-wv)$ for the forward transform, which takes coefficients in natural order and leaves the evaluations in \keyterm{bit-reversed} order (Figure~\ref{fig:butterfly}), and the \emph{Gentleman--Sande} (GS) butterfly $(u,v)\mapsto(u+v,\ (u-v)w)$ for the inverse, which takes bit-reversed input and returns natural order~\cite{longa-naehrig}. The twist $\psi^j$ is folded into the twiddles, which are stored as $\psi^{\mathrm{bitrev}(i)}$. Since every element-wise operation is order-agnostic, data simply stays in bit-reversed order in the NTT domain; only the automorphism (Section~\ref{sec:rotation}) has to know about it.
 
 \workedexample{From a butterfly to a memory address}{%
 Follow the same four coefficients through \texttt{ntt\_ct} and the CUDA stages. The first stage pairs entries two apart, so $w=\psi^2=4$ combines $3$ with $4$, and $1$ with $2$.
@@ -111,7 +111,7 @@ Follow the same four coefficients through \texttt{ntt\_ct} and the CUDA stages. 
 \xrightarrow{\ t=2,\ w=4\ } (2,9,4,10)
 \xrightarrow{\ t=1,\ w=2,8\ } (3,1,16,9).
 \]
-The first pair in stage two evaluates at $2$ and $-2$, the second at $8$ and $-8$. Memory therefore holds points $(0,2,1,3)$, the indices with their two bits reversed. For multiplication both operands use this same ordering. To undo a pair $(A,B)=(u+wv,u-wv)$, take $A+B=2u$ and $(A-B)w^{-1}=2v$. Each inverse stage contributes a factor of two, so one final multiply by $N^{-1}$ undoes them all.}
+The first pair in stage two evaluates at $2$ and $-2$, the second at $8$ and $-8$. Memory therefore holds points $\signalterm{(0,2,1,3)}$, the indices with their two bits reversed. For multiplication both operands use this same ordering. To undo a pair $(A,B)=(u+wv,u-wv)$, take $A+B=2u$ and $(A-B)w^{-1}=2v$. Each inverse stage contributes a factor of two, so one final multiply by $N^{-1}$ undoes them all.}
 
 \begin{figure}[htbp]
 \centering
@@ -128,8 +128,8 @@ Combining RNS (across primes) and the NTT (across roots) gives two isomorphisms 
 \]
 so a polynomial becomes an $(\ell+1)\times N$ grid of words in which \emph{every} addition and multiplication is element-wise. Following Cheddar~\cite{cheddar} we call the two forms:
 \begin{itemize}
-    \item \textbf{coefficient representation}: cell $(i,j)$ holds $a_j\bmod q_i$. A column is the RNS form of one integer coefficient, so BConv works on it.
-    \item \textbf{evaluation (NTT) representation}: cell $(i,k)$ holds $a(\psi_i^{2k+1})\bmod q_i$. Multiplication is element-wise. If the $\psi_i$ are chosen as the CRT components of one root $\Psi$ modulo $Q$, a column is the RNS form of the evaluation $a(\Psi^{2k+1})\bmod Q$: a residue modulo $Q$ only. Reducing it modulo a new prime $p$ does not give $a(\psi_p^{2k+1})$.
+    \item \textcolor{toycolor}{\textbf{coefficient representation}}: cell $(i,j)$ holds $a_j\bmod q_i$. A column is the RNS form of one integer coefficient, so BConv works on it.
+    \item \textcolor{archcolor}{\textbf{evaluation (NTT) representation}}: cell $(i,k)$ holds $a(\psi_i^{2k+1})\bmod q_i$. Multiplication is element-wise. If the $\psi_i$ are chosen as the CRT components of one root $\Psi$ modulo $Q$, a column is the RNS form of the evaluation $a(\Psi^{2k+1})\bmod Q$: a residue modulo $Q$ only. Reducing it modulo a new prime $p$ does not give $a(\psi_p^{2k+1})$.
 \end{itemize}
 \textbf{Why undo the NTT before BConv?} Take $a(X)=X$, $N=4$. Modulo 17 choose $\psi=2$, and modulo 41 choose $\psi'=3$ ($3^4\equiv-1\pmod{41}$). Point zero in the first row is $2$. Converting that word to modulus 41 gives $2$, but point zero in the new row must be $3$. The coefficients $(0,1,0,0)$ transfer directly. An INTT recovers them, then an NTT evaluates at the new roots (Figure~\ref{fig:double-crt}).
 

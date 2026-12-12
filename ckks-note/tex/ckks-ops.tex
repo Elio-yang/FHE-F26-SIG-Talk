@@ -44,7 +44,7 @@ Both relinearization and rotation leave a polynomial $d$ that decrypts under the
 \[
 k_0+k_1s\approx d\cdot s' \pmod{Q_\ell}.
 \]
-\textbf{Why split $d$?} Suppose a key pair decrypts to $s'+e$. Multiplying both components by $d$ gives the right signal $ds'$ and the error $de$. A ciphertext component can have coefficients almost as large as the modulus. Even an error of one unit can then be too large.
+\textbf{Why split $d$?} Suppose a key pair decrypts to $s'+e$. Multiplying both components by $d$ gives the right signal $\signalterm{ds'}$ and the error $\errorterm{de}$. A ciphertext component can have coefficients almost as large as the modulus. Even an error of one unit can then be too large.
 
 Hybrid key switching~\cite{hanki} trades a single large multiplier for several smaller ones. At level $\ell$, intersect each top-level digit with the active primes, discard empty groups, and write $\mathcal D_j,D_j$ for an active group and its product. There are $\beta=\lceil(\ell+1)/\alpha\rceil$ groups. The evaluation key keeps the original selectors $g_j$ of Section~\ref{sec:keys}, restricted to the active limbs.
 
@@ -72,7 +72,7 @@ $\ntt{\mathit{acc}}_0\leftarrow\sum_j\ntt{\tilde d}_j\odot\ntt{b}_j$, \ \ $\ntt{
 \[
 \mathit{acc}_0+\mathit{acc}_1s
 \equiv \sum_j\tilde d_j(P g_j s'+e_j)
-\equiv Pds'+\sum_j\tilde d_je_j\pmod{PQ_\ell}.
+\equiv \signalterm{Pds'}+\errorterm{\sum_j\tilde d_je_j}\pmod{PQ_\ell}.
 \]
 ModDown subtracts a lift of each accumulator's residue modulo $P$ before dividing by $P$. This preserves $ds'$ and scales down the key error, with a correction from the subtracted lifts. Appendix~\ref{app:noise} derives the correction explicitly.
 
@@ -135,7 +135,7 @@ since $c-r$ is divisible by $q_\ell$ and $(c-r)/q_\ell=\round{c/q_\ell}$. Here $
 \workedexample{Why center the last limb}{%
 Let $c=2016=2\cdot1009-2$. Its last residue is $1007$, which represents $-2$ after centering. Subtracting $-2$ leaves $2018$, so the quotient is $2$, the nearest integer to $2016/1009$. Subtracting $1007$ instead gives $1$. Merely discarding the limb leaves $2016$ modulo the remaining product and keeps the old scale.}
 
-\domain $c_i$ stays in the NTT domain; only the last limb is INTT'd, centered, reduced modulo every other prime (``broadcast''), and NTT'd under each $q_i$ so that the subtraction in~\eqref{eq:rescale} is element-wise. Per polynomial: 1 INTT and $\ell$ NTTs.
+\domain $c_i$ stays in the NTT domain; \keyterm{only the last limb} is INTT'd, centered, reduced modulo every other prime (``broadcast''), and NTT'd under each $q_i$ so that the subtraction in~\eqref{eq:rescale} is element-wise. Per polynomial: 1 INTT and $\ell$ NTTs.
 
 \begin{figure}[htbp]
 \centering
@@ -155,7 +155,7 @@ The last limb (mod $q_3=\toyqd$) of the relinearized product, INTT'd and centere
 \bottomrule
 \end{tabular}
 \end{center}
-These are reduced modulo $q_0,q_1,q_2$, NTT'd, subtracted from the other limbs and multiplied by $q_3^{-1}$ (Eq.~\ref{eq:rescale}). The CPU tests compare the kernel to the Python result. Separate signed boundary tests check $\round{c/q_\ell}$ using integer arithmetic. The new scale is $\Delta^2/q_3=2^{20}/\toyqd=\toymulscale$ (not exactly $\Delta$: libraries track the scale as a floating-point number), and the ciphertext decodes to
+These are reduced modulo $q_0,q_1,q_2$, NTT'd, subtracted from the other limbs and multiplied by $q_3^{-1}$ (Eq.~\ref{eq:rescale}). The CPU tests compare the kernel to the Python result. Separate signed boundary tests check $\round{c/q_\ell}$ using integer arithmetic. The new scale is $\Delta^2/q_3=2^{20}/\toyqd=\textcolor{archcolor}{\toymulscale}$ (not exactly $\Delta$: libraries track the scale as a floating-point number), and the ciphertext decodes to
 \[
 z_1\odot z_2\approx\toymuldecre\quad(\text{exact } (5,12,21,32)),
 \]

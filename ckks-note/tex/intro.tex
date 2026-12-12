@@ -93,7 +93,7 @@ FHE is expensive for three reasons, each of which reappears later as a kernel:
 \begin{enumerate}[(1)]
     \item \textbf{Data grows by about $100\times$.} Fully packed, $32{,}768$ fp64 numbers (256\,KiB) become a 24\,MiB ciphertext at 48 limbs ($96\times$) or 25.5\,MiB at 51 limbs ($102\times$); for fp32 data the ratios double (Section~\ref{sec:layout}). Keys are larger still: one key-switching key is 120--128\,MiB, and an ML model needs 10--50\,GB of them~\cite{cerium}.
     \item \textbf{Each operation is a chain of kernels.} Adding two ciphertexts is one element-wise pass, but a multiplication or a rotation runs NTTs, basis conversions and a key switch: on an RTX 4090, 48\,\textmu s for an addition against 533\,\textmu s for a multiplication and 476\,\textmu s for a rotation~\cite{cheddar} (Table~\ref{tab:latency}).
-    \item \textbf{Deep circuits exhaust levels.} In the standard schedule, a multiplication followed by rescaling consumes one \emph{level} of the modulus chain; refilling the levels (bootstrapping) costs 31.6\,ms on an RTX 4090~\cite{cheddar} and 14.5\,ms on a B200~\cite{cerium}. A Llama3-8B prefill runs 5{,}890 of them~\cite{cerium}.
+    \item \textbf{Deep circuits exhaust levels.} In the standard schedule, a multiplication followed by rescaling consumes \keyterm{one level} of the modulus chain; refilling the levels (bootstrapping) costs 31.6\,ms on an RTX 4090~\cite{cheddar} and 14.5\,ms on a B200~\cite{cerium}. A Llama3-8B prefill runs 5{,}890 of them~\cite{cerium}.
 \end{enumerate}
 
 \begin{table}[htbp]
